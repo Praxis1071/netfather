@@ -25,6 +25,7 @@ class TopologyPage(Gtk.Box):
         self.tasks = tasks
         self.on_stop = on_stop
         self._started = False
+        self._cleaned = False
         self._busy = False
         self._refresh_source: int | None = None
         self._topology = NetworkTopology()
@@ -96,13 +97,21 @@ class TopologyPage(Gtk.Box):
             self.refresh()
         return GLib.SOURCE_CONTINUE
 
-    def cleanup(self) -> None:
+    def stop(self) -> None:
+        """Pause periodic refresh while keeping the page reusable."""
         self._started = False
         if self._refresh_source is not None:
             GLib.source_remove(self._refresh_source)
             self._refresh_source = None
         self.popover.popdown()
+
+    def cleanup(self) -> None:
+        """Release GTK resources once when the owning window is closing."""
+        if self._cleaned:
+            return
+        self.stop()
         self.popover.unparent()
+        self._cleaned = True
 
     def refresh(self) -> None:
         if self._busy:
