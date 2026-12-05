@@ -10,9 +10,6 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "PyGObject>=3.46,<4",
-    "SQLAlchemy>=2.0,<2.1",
-    "psutil>=5.9,<8",
-    "scapy>=2.6,<3",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -35,7 +32,7 @@ netfather = "gui.app:main"
 
 [tool.setuptools]
 include-package-data = false
-packages = ["core", "gui", "network", "models", "manager", "monitor", "scheduler", "firewall"]
+packages = ["core", "gui", "network"]
 
 [tool.setuptools.package-data]
 core = ["locales/*.json"]
