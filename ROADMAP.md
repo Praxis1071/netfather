@@ -106,7 +106,7 @@ Runtime paket bağımlılığı PyGObject ile sınırlandırıldı. Ağ iletişi
 - [x] Gateway canlılık halkası; düşük CPU kullanımı (80 ms düşük maliyetli pulse).
 - [x] GTK reduced-motion tercihi (`gtk-enable-animations`) izleniyor.
 - [x] Erişilebilir cihaz listesinde klavye ile seçim ve açık durum metinleri; harita düğümlerinin doğrudan klavye etkileşimi sonraki iyileştirme.
-- [ ] 360 px dar pencere ve büyük cihaz sayısı için yerleşim iyileştirmesi.
+- [x] 360 px dar pencere ve büyük cihaz sayısı için kaydırılabilir, büyüyen harita alanı; GTK entegrasyon testi eklendi.
 - [ ] Harita/listede sıralama ve filtrelerin kullanıcı deneyimini gerçekten iyileştirip iyileştirmediğine karar ver.
 - [ ] Açık/koyu/yüksek kontrast ve farklı ölçeklerde gerçek masaüstü QA.
 
