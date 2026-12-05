@@ -52,7 +52,8 @@ class MonitoredDevice:
     @property
     def label(self) -> str:
         if self.ip:
-            return f"Device · {self.ip}"
+            suffix = self.ip.rsplit(".", 1)[-1] if "." in self.ip else self.ip.split(":")[-1]
+            return f"Device {suffix}"
         return "Unknown device"
 
 
