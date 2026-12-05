@@ -4,7 +4,7 @@ from __future__ import annotations
 import math
 from datetime import datetime
 
-from gi.repository import Gdk, GLib, Gtk
+from gi.repository import Adw, Gdk, GLib, Gtk
 
 from core.i18n import tr
 from network.monitoring import MonitoringController, MonitoringSnapshot
@@ -27,6 +27,14 @@ class TopologyPage(Gtk.Box):
         self._cleaned = False
         self._busy = False
         self._refresh_source: int | None = None
+        self._animation_source: int | None = None
+        self._phase = 0.0
+        self._style_manager = Adw.StyleManager.get_default()
+        self._style_signal = self._style_manager.connect("notify::dark", self._on_style_changed)
+        self._settings = Gtk.Settings.get_default()
+        self._settings_signal = None
+        if self._settings is not None:
+            self._settings_signal = self._settings.connect("notify::gtk-enable-animations", self._on_animation_preference_changed)
         self._topology = NetworkTopology()
         self._hit_targets: list[tuple[float, float, TopologyNode]] = []
 
@@ -57,6 +65,8 @@ class TopologyPage(Gtk.Box):
         self.map_area = Gtk.DrawingArea()
         self.map_area.set_content_width(1)
         self.map_area.set_content_height(600)
+        self.map_area.set_accessible_role(Gtk.AccessibleRole.IMG)
+        self.map_area.set_tooltip_text(tr("Gateway-centered map of devices observed on the local network. Use the accessible device list to inspect devices."))
         self.map_area.set_hexpand(True)
         self.map_area.set_vexpand(True)
         self.map_area.set_draw_func(self._draw_map)
@@ -72,7 +82,7 @@ class TopologyPage(Gtk.Box):
 
         self.devices_expander = Gtk.Expander(label=tr("Accessible device list"))
         self.device_list = Gtk.ListBox()
-        self.device_list.set_selection_mode(Gtk.SelectionMode.NONE)
+        self.device_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
         self.device_list.connect("row-activated", self._on_list_activated)
         self.devices_expander.set_child(self.device_list)
         self.append(self.devices_expander)
@@ -81,12 +91,14 @@ class TopologyPage(Gtk.Box):
         self.popover.set_position(Gtk.PositionType.RIGHT)
         self.popover.set_autohide(True)
         self.popover.set_parent(self.map_area)
+
     def start(self) -> None:
         if self._started:
             return
         self._started = True
         self._unsubscribe_controller = self.controller.subscribe(self._on_snapshot)
         self.controller.start()
+        self._start_animation_if_allowed()
         if self.controller.snapshot is not None:
             self._on_snapshot(self.controller.snapshot)
         else:
@@ -95,6 +107,9 @@ class TopologyPage(Gtk.Box):
     def stop(self) -> None:
         """Detach this page from the controller without owning its lifecycle."""
         self._started = False
+        if self._animation_source is not None:
+            GLib.source_remove(self._animation_source)
+            self._animation_source = None
         if self._unsubscribe_controller is not None:
             self._unsubscribe_controller()
             self._unsubscribe_controller = None
@@ -106,7 +121,64 @@ class TopologyPage(Gtk.Box):
             return
         self.stop()
         self.popover.unparent()
+        self._style_manager.disconnect(self._style_signal)
+        if self._settings is not None and self._settings_signal is not None:
+            self._settings.disconnect(self._settings_signal)
         self._cleaned = True
+
+    def _animations_enabled(self) -> bool:
+        return bool(
+            self._settings is not None
+            and self._settings.get_property("gtk-enable-animations")
+        )
+
+    def _start_animation_if_allowed(self) -> None:
+        if (
+            self._started
+            and not self._cleaned
+            and self._animations_enabled()
+            and self._animation_source is None
+        ):
+            self._animation_source = GLib.timeout_add(80, self._animate_gateway)
+
+    def _on_animation_preference_changed(self, *_args) -> None:
+        if not self._animations_enabled() and self._animation_source is not None:
+            GLib.source_remove(self._animation_source)
+            self._animation_source = None
+            self.map_area.queue_draw()
+        else:
+            self._start_animation_if_allowed()
+
+    def _animate_gateway(self) -> bool:
+        if not self._started or self._cleaned or not self._animations_enabled():
+            self._animation_source = None
+            return GLib.SOURCE_REMOVE
+        self._phase = (self._phase + 0.075) % (2 * math.pi)
+        self.map_area.queue_draw()
+        return GLib.SOURCE_CONTINUE
+
+    def _on_style_changed(self, *_args) -> None:
+        if not self._cleaned:
+            self.map_area.queue_draw()
+
+    def _palette(self) -> dict[str, tuple[float, ...]]:
+        if self._style_manager.get_dark():
+            return {
+                "background": (0.055, 0.075, 0.105),
+                "foreground": (0.91, 0.94, 0.98),
+                "muted": (0.38, 0.52, 0.68, 0.13),
+                "line": (0.35, 0.62, 0.82),
+                "router": (0.27, 0.67, 0.98),
+                "router_fill": (0.15, 0.31, 0.46),
+            }
+        return {
+            "background": (0.965, 0.975, 0.99),
+            "foreground": (0.10, 0.15, 0.21),
+            "muted": (0.25, 0.36, 0.48, 0.18),
+            "line": (0.13, 0.42, 0.66),
+            "router": (0.08, 0.39, 0.72),
+            "router_fill": (0.78, 0.86, 0.94),
+        }
 
     def refresh(self) -> None:
         self.status.set_text(tr("Requesting a fresh kernel network snapshot…"))
@@ -209,14 +281,14 @@ class TopologyPage(Gtk.Box):
         cr.show_text(text)
 
     def _draw_map(self, _area, cr, width: int, height: int, _data=None) -> None:
-        cr.set_source_rgb(0.055, 0.075, 0.105)
+        palette = self._palette()
+        cr.set_source_rgb(*palette["background"])
         cr.paint()
         cx, cy = width / 2.0, height / 2.0
         base = min(width, height)
 
-        # Quiet orbital guides keep the map legible without competing with nodes.
         cr.set_line_width(1)
-        cr.set_source_rgba(0.38, 0.52, 0.68, 0.13)
+        cr.set_source_rgba(*palette["muted"])
         for factor in (0.31, 0.48):
             cr.arc(cx, cy, base * factor, 0, 2 * math.pi)
             cr.stroke()
@@ -229,50 +301,51 @@ class TopologyPage(Gtk.Box):
         positions = self._device_positions(len(devices), width, height)
         self._hit_targets = []
 
-        # Lines are a visual gateway relationship, not a claim about physical cabling.
         for node, (x, y) in zip(devices, positions):
             cr.set_line_width(1.5)
-            cr.set_source_rgba(0.35, 0.62, 0.82, 0.42 if node.online else 0.20)
+            cr.set_source_rgba(*palette["line"], 0.48 if node.status == "online" else 0.22)
             cr.move_to(cx, cy)
             cr.line_to(x, y)
             cr.stroke()
             color = (
-                (0.18, 0.78, 0.48) if node.status == "online"
-                else (0.88, 0.30, 0.28) if node.status == "offline"
-                else (0.72, 0.68, 0.42)
+                (0.12, 0.62, 0.36) if node.status == "online"
+                else (0.78, 0.20, 0.18) if node.status == "offline"
+                else (0.62, 0.48, 0.12)
             )
-            cr.set_source_rgba(*color, 0.18)
+            cr.set_source_rgba(*color, 0.16)
             cr.arc(x, y, 25, 0, 2 * math.pi)
             cr.fill()
             cr.set_source_rgb(*color)
             cr.set_line_width(2)
             cr.arc(x, y, 20, 0, 2 * math.pi)
             cr.stroke()
-            cr.set_source_rgb(0.91, 0.94, 0.98)
+            cr.set_source_rgb(*palette["foreground"])
             cr.arc(x, y, 3.5, 0, 2 * math.pi)
             cr.fill()
             self._draw_text(cr, node.label, x, y + 39, 12, centered=True)
             self._draw_text(cr, node.ip or tr("IP unknown"), x, y + 54, 10, centered=True)
             self._hit_targets.append((x, y, node))
 
-        # Central gateway is intentionally the visual anchor.
-        cr.set_source_rgba(0.20, 0.62, 0.95, 0.15)
-        cr.arc(cx, cy, 56, 0, 2 * math.pi)
+        pulse = math.sin(self._phase) if self._animation_source is not None else 0.0
+        halo_radius = 56 + pulse * 3
+        halo_alpha = 0.12 + max(0.0, pulse) * 0.035
+        cr.set_source_rgba(*palette["router"], halo_alpha)
+        cr.arc(cx, cy, halo_radius, 0, 2 * math.pi)
         cr.fill()
-        cr.set_source_rgb(0.27, 0.67, 0.98)
+        cr.set_source_rgb(*palette["router"])
         cr.set_line_width(3)
         cr.arc(cx, cy, 43, 0, 2 * math.pi)
         cr.stroke()
-        cr.set_source_rgb(0.15, 0.31, 0.46)
+        cr.set_source_rgb(*palette["router_fill"])
         cr.arc(cx, cy, 35, 0, 2 * math.pi)
         cr.fill()
-        cr.set_source_rgb(0.92, 0.96, 1.0)
+        cr.set_source_rgb(*palette["foreground"])
         self._draw_text(cr, "ROUTER", cx, cy - 2, 12, centered=True)
         self._draw_text(cr, "GATEWAY", cx, cy + 14, 9, centered=True)
         self._hit_targets.append((cx, cy, router or TopologyNode("router", tr("Router/Gateway"), "router")))
 
         if not devices:
-            cr.set_source_rgba(0.85, 0.89, 0.94, 0.8)
+            cr.set_source_rgba(*palette["foreground"], 0.8)
             self._draw_text(cr, tr("No devices discovered yet"), cx, cy + 92, 13, centered=True)
 
     def _on_map_pressed(self, _gesture, _presses: int, x: float, y: float) -> None:
