@@ -56,6 +56,21 @@ def test_invalid_values_raise(tmp_path: Path, isolated_data_dir: Path) -> None:
         config_module.load_config(path)
 
 
+@pytest.mark.parametrize("language", ["az", "de"])
+def test_unsupported_ui_language_is_rejected(tmp_path, isolated_data_dir, language):
+    path = tmp_path / "config.toml"
+    path.write_text(f'[ui]\nlanguage = "{language}"\n', encoding="utf-8")
+    with pytest.raises(ConfigError):
+        config_module.load_config(path)
+
+
+@pytest.mark.parametrize("language", ["system", "en", "tr"])
+def test_supported_ui_languages_are_accepted(tmp_path, isolated_data_dir, language):
+    path = tmp_path / "config.toml"
+    path.write_text(f'[ui]\nlanguage = "{language}"\n', encoding="utf-8")
+    assert config_module.load_config(path).ui.language == language
+
+
 def test_derived_paths(tmp_path: Path, isolated_data_dir: Path) -> None:
     cfg = config_module.load_config(tmp_path / "config.toml")
     assert cfg.log_path == isolated_data_dir / "logs" / "netfather.log"

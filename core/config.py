@@ -30,8 +30,8 @@ class UIConfig:
     def __post_init__(self) -> None:
         if self.theme not in {"system", "light", "dark"}:
             raise ConfigError("ui.theme must be system, light or dark.")
-        if self.language not in {"system", "en", "tr", "az"}:
-            raise ConfigError("ui.language must be system, en, tr or az.")
+        if self.language not in {"system", "en", "tr"}:
+            raise ConfigError("ui.language must be system, en or tr.")
 
 
 @dataclass
