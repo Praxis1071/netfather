@@ -55,7 +55,7 @@ class TopologyPage(Gtk.Box):
         self.append(self.summary)
 
         self.map_area = Gtk.DrawingArea()
-        self.map_area.set_content_width(760)
+        self.map_area.set_content_width(1)
         self.map_area.set_content_height(600)
         self.map_area.set_hexpand(True)
         self.map_area.set_vexpand(True)
