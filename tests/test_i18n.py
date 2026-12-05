@@ -47,7 +47,7 @@ def test_unsupported_selection_leaves_current_language_intact():
 def test_lookup_interpolation_and_unknown_diagnostic_fallback(language, ready):
     set_language(language)
     assert tr("Ready") == ready
-    assert "0.5.0" in tr("Version {version}", version="0.5.0")
+    assert "192.0.2.1" in tr("Gateway: {v0}  •  Updated {v1}", v0="192.0.2.1", v1="12:30")
     assert tr("unrecognized backend diagnostic") == "unrecognized backend diagnostic"
 
 
@@ -79,8 +79,15 @@ def test_literal_ui_messages_are_present_in_all_catalogs():
 
 
 @pytest.mark.parametrize("language", ["tr", "az"])
-def test_about_and_navigation_have_translations(language):
+def test_live_monitor_ui_has_translations(language):
     set_language(language)
-    for message in ("About", "Contributors", "Cavanşir's GitHub profile", "Settings",
-                    "Local-network discovery, monitoring, profiles, scheduling and access management for Linux."):
+    for message in (
+        "Discover and watch devices on your local network.",
+        "Live network",
+        "Stop monitoring",
+        "Online",
+        "Offline",
+        "Unknown",
+        "Accessible device list",
+    ):
         assert tr(message) != message
