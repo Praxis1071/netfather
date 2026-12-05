@@ -307,7 +307,8 @@ def scan_network_report(
         complete = complete and not deep_warnings
     stage("enrichment")
     from network.enrichment import enrich_leases, resolve_local_name
-    if lease_paths is not None:\n        warnings.extend(enrich_leases(hosts, lease_paths))
+    if lease_paths is not None:
+        warnings.extend(enrich_leases(hosts, lease_paths))
     try:
         if hostname_resolution:
             for host in hosts:
