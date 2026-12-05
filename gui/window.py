@@ -107,10 +107,13 @@ class NetFatherWindow(Adw.ApplicationWindow):
             return
         interface = self.state.network.interface
         gateway = self.state.network.gateway
-        if interface or gateway:
+        local_ip = self.state.network.local_ip
+        if interface or local_ip or gateway:
             parts = [tr("Connected")]
             if interface:
                 parts.append(interface)
+            if local_ip:
+                parts.append(local_ip)
             if gateway:
                 parts.append(gateway)
             self.network_status.set_text(" · ".join(parts))
