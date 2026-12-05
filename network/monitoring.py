@@ -207,11 +207,13 @@ class MonitoringController:
         return f"{neighbor.interface_index}:{identity.lower()}"
 
     def _apply_neighbor(self, neighbor: NeighborInfo, now: float) -> None:
-        if neighbor.state & (NUD_FAILED | NUD_INCOMPLETE):
-            return
         key = self._device_key(neighbor)
         record = self._records.get(key)
         if record is None:
+            # A deletion or failed/incomplete cache entry is not evidence that
+            # an otherwise unknown device should be added to the live map.
+            if neighbor.deleted or neighbor.state & (NUD_FAILED | NUD_INCOMPLETE):
+                return
             record = _DeviceRecord(
                 key=key,
                 interface_index=neighbor.interface_index,
