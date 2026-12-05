@@ -346,6 +346,7 @@ _NLM_F_REQUEST = 0x01
 _NLM_F_ROOT = 0x100
 _NLM_F_MATCH = 0x200
 _NLM_F_DUMP = _NLM_F_ROOT | _NLM_F_MATCH
+_NLM_F_DUMP_INTR = 0x10
 _NLMSG_DONE_STRUCT = struct.Struct("=i")
 _NLMSG_ERROR_STRUCT = struct.Struct("=i")
 _RTNL_DUMP_REQUESTS = (
@@ -432,6 +433,7 @@ class RtnetlinkClient:
             # senders and unrelated multicast notifications.
             if sender and sender[0] != 0:
                 continue
+            accepted: list[bytes] = []
             for message in iter_netlink_messages(datagram):
                 if message.sequence != sequence:
                     continue
@@ -451,6 +453,8 @@ class RtnetlinkClient:
                         )
                     continue
                 if message.message_type == NLMSG_DONE:
+                    if message.flags & _NLM_F_DUMP_INTR:
+                        raise NetlinkSocketError(4, "Kernel interrupted the rtnetlink dump")
                     if len(message.payload) >= _NLMSG_DONE_STRUCT.size:
                         dump_error = _NLMSG_DONE_STRUCT.unpack_from(message.payload)[0]
                         if dump_error:
@@ -459,8 +463,19 @@ class RtnetlinkClient:
                                 error_number,
                                 f"Rtnetlink dump did not complete: {os.strerror(error_number)}",
                             )
-                    return b"".join(chunks)
-            chunks.append(datagram)
+                    return b"".join(chunks + accepted)
+                accepted.append(
+                    _NLMSG_HEADER.pack(
+                        message.length,
+                        message.message_type,
+                        message.flags,
+                        message.sequence,
+                        message.pid,
+                    )
+                    + message.payload
+                    + bytes(_align4(message.length) - message.length)
+                )
+            chunks.extend(accepted)
 
     def get_snapshot(self) -> NetlinkSnapshot:
         """Return a best-effort snapshot assembled from four kernel dumps.
