@@ -66,7 +66,7 @@ class TopologyPage(Gtk.Box):
         self.append(self.summary)
 
         self.map_area = Gtk.DrawingArea()
-        self.map_area.set_content_width(1)
+        self.map_area.set_content_width(600)
         self.map_area.set_content_height(600)
         self.map_area.set_tooltip_text(tr("Gateway-centered map of devices observed on the local network. Use the accessible device list to inspect devices."))
         self.map_area.set_hexpand(True)
@@ -77,8 +77,13 @@ class TopologyPage(Gtk.Box):
         click.connect("pressed", self._on_map_pressed)
         self.map_area.add_controller(click)
 
+        self.map_scroll = Gtk.ScrolledWindow()
+        self.map_scroll.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
+        self.map_scroll.set_child(self.map_area)
+        self.map_scroll.set_vexpand(True)
+
         map_frame = Gtk.Frame()
-        map_frame.set_child(self.map_area)
+        map_frame.set_child(self.map_scroll)
         map_frame.set_vexpand(True)
         self.append(map_frame)
 
@@ -233,6 +238,7 @@ class TopologyPage(Gtk.Box):
         if not snapshot.event_monitoring and snapshot.warnings:
             status += "  •  " + tr("Polling fallback")
         self.status.set_text(status)
+        self._update_map_extent(len(devices))
         self._render_device_list(devices)
         self.map_area.queue_draw()
         return GLib.SOURCE_REMOVE
@@ -272,19 +278,35 @@ class TopologyPage(Gtk.Box):
             row.set_child(content)
             self.device_list.append(row)
 
+    def _update_map_extent(self, count: int) -> None:
+        """Grow the scrollable drawing surface instead of clipping outer rings."""
+        base = 600
+        remaining = count
+        ring = 0
+        outer_radius = 0.0
+        while remaining:
+            radius = base * (0.31 + ring * 0.17)
+            capacity = max(6, int((2 * math.pi * radius) / 150))
+            remaining -= min(remaining, capacity)
+            outer_radius = radius
+            ring += 1
+        extent = max(base, math.ceil(2 * (outer_radius + 80)))
+        self.map_area.set_content_width(extent)
+        self.map_area.set_content_height(extent)
+
     @staticmethod
     def _device_positions(count: int, width: int, height: int) -> list[tuple[float, float]]:
         """Deterministic radial placement with additional outer rings as needed."""
         if count <= 0:
             return []
         cx, cy = width / 2.0, height / 2.0
-        base = min(width, height)
+        base = min(600, width, height)
         result: list[tuple[float, float]] = []
         remaining = count
         ring = 0
         while remaining:
             radius = base * (0.31 + ring * 0.17)
-            capacity = max(6, int((2 * math.pi * radius) / 104))
+            capacity = max(6, int((2 * math.pi * radius) / 150))
             slots = min(remaining, capacity)
             for index in range(slots):
                 angle = -math.pi / 2 + (2 * math.pi * index / slots)
