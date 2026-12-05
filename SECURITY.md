@@ -27,7 +27,7 @@ Network observations may include IP addresses, MAC addresses, hostnames, interfa
 - A missing neighbor-cache entry is not proof that a device is offline.
 - INCOMPLETE/FAILED/STALE cache states must not be presented as fresh positive reachability.
 - Failed or partial observation sources must not be interpreted as a successful empty network.
-- Offline transitions require a grace period and successful reconciliation.
+- Offline status requires explicit NUD FAILED evidence after the grace period; stale or missing cache entries remain unknown.
 - Network/interface changes must not mix observations from different local networks.
 - Shutdown must stop workers and close sockets before UI/state teardown.
 
