@@ -204,3 +204,39 @@ def test_reconcile_only_tracks_neighbors_on_selected_default_route_interface():
     assert controller.snapshot.network.interface == "wlan0"
     assert len(controller.snapshot.devices) == 1
     assert controller.snapshot.devices[0].ip == "192.168.1.20"
+
+
+def test_event_stream_failure_falls_back_and_reconciles_immediately():
+    reconciled_twice = threading.Event()
+    closed = threading.Event()
+    calls = []
+
+    class BrokenEventSocket:
+        def open(self):
+            pass
+
+        def receive(self, timeout=None):
+            raise ValueError("malformed event datagram")
+
+        def close(self):
+            closed.set()
+
+    class CountingClient:
+        def get_snapshot(self):
+            calls.append(1)
+            if len(calls) >= 2:
+                reconciled_twice.set()
+            return NetlinkSnapshot()
+
+    controller = MonitoringController(
+        interval_seconds=60,
+        client_factory=CountingClient,
+        event_socket_factory=BrokenEventSocket,
+    )
+    controller.start()
+    try:
+        assert reconciled_twice.wait(timeout=2)
+        assert closed.is_set()
+        assert controller.snapshot is not None
+    finally:
+        controller.stop()
