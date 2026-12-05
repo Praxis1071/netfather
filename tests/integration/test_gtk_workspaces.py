@@ -1,4 +1,4 @@
-"""GTK integration checks for the focused live-monitoring workflow."""
+"""GTK integration checks for the two-screen live-monitoring workflow."""
 from __future__ import annotations
 
 import os
@@ -32,12 +32,29 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
     gi.require_version("Adw", "1")
     from gi.repository import Adw, Gio, GLib
     from core.config import Config
-    from core.database import Database
     from core.i18n import set_language
     from gui.state import ApplicationState
-    from gui.tasks import BackgroundTaskRunner
     from gui.theme import ThemeController
     from gui.window import NetFatherWindow
+
+    class FakeController:
+        def __init__(self):
+            self._listeners = []
+            self.snapshot = None
+            self.started = False
+
+        def subscribe(self, callback):
+            self._listeners.append(callback)
+            return lambda: self._listeners.remove(callback) if callback in self._listeners else None
+
+        def start(self):
+            self.started = True
+
+        def stop(self):
+            self.started = False
+
+        def refresh_now(self):
+            pass
 
     Adw.init()
     set_language(language)
@@ -50,19 +67,20 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
 
     def set_presence(enabled, callback):
         calls.append(enabled)
+        if enabled:
+            controller.start()
+        else:
+            controller.stop()
         GLib.idle_add(lambda: (callback(True, None), GLib.SOURCE_REMOVE)[1])
 
     app.set_live_presence = set_presence
     config = Config(config_path=tmp_path / "config.toml")
     config.general.data_dir = str(tmp_path)
-    config.discovery.live_presence_enabled = True
-    db = Database(tmp_path / "live-flow.db")
-    db.init_db()
-    tasks = BackgroundTaskRunner(max_workers=2)
-    controller = ThemeController()
-    controller.apply(theme)
+    controller = FakeController()
+    theme_controller = ThemeController()
+    theme_controller.apply(theme)
     window = NetFatherWindow(
-        app, config, db, state=ApplicationState(), tasks=tasks
+        app, config, controller, state=ApplicationState()
     )
     window.set_default_size(width, 760)
     window.present()
@@ -78,16 +96,16 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
         assert calls == [True]
         assert window.stack.get_visible_child_name() == "live"
         assert window.map_page._started
+        assert controller.started
 
         window._stop_monitoring()
         pump(GLib, 0.5)
         assert calls == [True, False]
         assert window.stack.get_visible_child_name() == "home"
         assert not window.map_page._started
+        assert not controller.started
     finally:
         window.cleanup()
         window.destroy()
-        tasks.shutdown()
-        db.close()
-        controller.cleanup()
+        theme_controller.cleanup()
         pump(GLib, 0.2)
