@@ -127,8 +127,8 @@ class NetFatherApplication(Adw.Application):
             self.state.discovery.status_message = tr("Ready")
             self.state.network.status_message = tr("Ready")
             self.monitoring = MonitoringController(
-                interval_seconds=self.config.discovery.live_presence_interval_seconds,
-                offline_after_seconds=self.config.discovery.offline_after_seconds,
+                interval_seconds=self.config.monitoring.interval_seconds,
+                offline_after_seconds=self.config.monitoring.offline_after_seconds,
                 on_snapshot=self._on_monitoring_snapshot,
             )
             # Read the active local connection for the landing screen without
