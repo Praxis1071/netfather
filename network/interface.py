@@ -16,7 +16,7 @@ from network.rtnetlink import (
 log = get_logger("netfather.network.interface")
 
 
-@dataclass
+@dataclass(frozen=True, slots=True)
 class NetworkStatus:
     interface: str | None = None
     local_ip: str | None = None
