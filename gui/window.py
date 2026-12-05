@@ -142,6 +142,8 @@ class NetFatherWindow(Adw.ApplicationWindow):
         self.app.set_live_presence(False, self._monitoring_stopped)
 
     def _monitoring_stopped(self, success: bool, error: BaseException | None) -> None:
+        if self._closing:
+            return
         self._monitoring = False
         self.start_button.set_sensitive(True)
         self.stack.set_visible_child_name("home")
