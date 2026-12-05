@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Callable
 
+from core.i18n import tr
 from network.interface import NetworkStatus, _network_status_from_snapshot
 from network.rtnetlink import (
     NUD_FAILED,
@@ -53,7 +54,7 @@ class MonitoredDevice:
     def label(self) -> str:
         if self.ip:
             suffix = self.ip.rsplit(".", 1)[-1] if "." in self.ip else self.ip.split(":")[-1]
-            return f"Device {suffix}"
+            return tr("Device {v0}", v0=suffix)
         return "Unknown device"
 
 
