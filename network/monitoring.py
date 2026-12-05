@@ -129,6 +129,7 @@ class MonitoringController:
         if on_snapshot is not None:
             self._listeners.append(on_snapshot)
         self._listeners_lock = threading.RLock()
+        self._lifecycle_lock = threading.Lock()
         self._records: dict[str, _DeviceRecord] = {}
         self._context: tuple[str | None, str | None, str | None] | None = None
         self._active_interface: str | None = None
@@ -164,28 +165,42 @@ class MonitoringController:
         return unsubscribe
 
     def start(self) -> None:
-        with self._state_lock:
-            if self.running:
-                return
-            self._stop.clear()
-            self._refresh.clear()
-            self._thread = threading.Thread(
-                target=self._run, name="netfather-monitoring", daemon=True
-            )
-            self._thread.start()
+        # Serialize lifecycle operations so a concurrent restart cannot race
+        # with the previous worker's final cleanup.
+        with self._lifecycle_lock:
+            with self._state_lock:
+                if self.running:
+                    return
+                self._stop.clear()
+                self._refresh.clear()
+                self._thread = threading.Thread(
+                    target=self._run, name="netfather-monitoring", daemon=True
+                )
+                self._thread.start()
 
     def stop(self) -> None:
-        self._stop.set()
-        self._refresh.set()
-        event_socket = self._event_socket
-        if event_socket is not None:
-            event_socket.close()
-        thread = self._thread
-        if thread is not None and thread is not threading.current_thread():
-            thread.join()
+        with self._lifecycle_lock:
+            self._stop.set()
+            self._refresh.set()
+            event_socket = self._event_socket
+            if event_socket is not None:
+                event_socket.close()
+            thread = self._thread
+            if thread is threading.current_thread():
+                return
+            if thread is not None:
+                thread.join()
+            # A stopped session must not leak its previous device snapshot into
+            # the next session or leave stale devices visible during restart.
             with self._state_lock:
                 self._thread = None
                 self._event_socket = None
+                self._records.clear()
+                self._context = None
+                self._active_interface = None
+                self._interface_names.clear()
+                self._snapshot = None
+                self._warnings = ()
 
     def refresh_now(self) -> None:
         if self.running:
