@@ -257,10 +257,11 @@ class MonitoringController:
         return (network.interface, subnet, network.gateway)
 
     def _reconcile(self) -> None:
+        previous = self.snapshot
         try:
             kernel_snapshot = self.client_factory().get_snapshot()
+            network = _network_status_from_snapshot(kernel_snapshot)
         except (OSError, ValueError) as exc:
-            previous = self.snapshot
             network = previous.network if previous else NetworkStatus()
             devices = self._make_snapshot(network).devices
             self._publish(MonitoringSnapshot(
@@ -272,8 +273,6 @@ class MonitoringController:
                 event_monitoring=self._event_socket is not None,
             ))
             return
-
-        network = _network_status_from_snapshot(kernel_snapshot)
         context = self._context_for(network)
         if self._context is not None and context != self._context:
             # Do not carry device presence from a previous local network into
@@ -348,7 +347,7 @@ class MonitoringController:
                             if self._stop.is_set():
                                 break
                             self._handle_event(message)
-                    except OSError as exc:
+                    except (OSError, ValueError) as exc:
                         if not self._stop.is_set():
                             self._warnings = (
                                 f"Kernel event stream interrupted; periodic snapshots remain active: {exc}",
