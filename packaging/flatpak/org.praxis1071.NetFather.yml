@@ -8,6 +8,7 @@ finish-args:
   # NetFather observes local interfaces and kernel neighbor notifications.
   - --share=network
   - --share=ipc
+  - --own-name=org.praxis1071.NetFather
   - --socket=wayland
   - --socket=fallback-x11
   - --env=PYTHONPATH=/app/share/netfather
