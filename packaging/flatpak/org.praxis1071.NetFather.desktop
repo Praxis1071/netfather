@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=NetFather
+Comment=Watch devices on your local network
+Exec=netfather
+Icon=org.praxis1071.NetFather
+Terminal=false
+Type=Application
+Categories=Network;Utility;
+StartupNotify=true
