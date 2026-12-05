@@ -1,34 +1,24 @@
-"""Shared state exposed to GTK4 pages and background services."""
+"""Small UI-safe state shared by the live-monitoring screens."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 import threading
 from typing import Callable
 
-from network.identity import DeviceIdentity
-
 
 @dataclass(slots=True)
 class DiscoveryState:
-    """UI-safe discovery state; contains no GTK objects."""
+    """Lifecycle and status for the live observation session."""
 
     running: bool = False
-    mode: str = "hybrid"
-    subnet: str = ""
-    hostname_resolution: bool = False
-    vendor_detection: bool = True
-    os_detection: bool = False
-    timeout_seconds: int = 5
-    active_timeout_seconds: int | None = None
     scanned: int = 0
-    identities: tuple[DeviceIdentity, ...] = field(default_factory=tuple)
     error: str | None = None
     status_message: str = "Ready"
 
 
 @dataclass(slots=True)
 class NetworkState:
-    """Small, UI-safe snapshot of live network state."""
+    """Current local network summary and observed device counters."""
 
     interface: str | None = None
     local_ip: str | None = None
