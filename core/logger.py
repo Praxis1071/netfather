@@ -7,7 +7,7 @@ basan merkezi bir logger fabrikası sağlar.
 Tasarım kararları:
     - Log dosyası, cihazlara ait MAC/IP gibi bilgiler içerebileceğinden
       0600 izniyle (yalnızca sahip kullanıcı okur/yazar) oluşturulur.
-    - Log altyapısının kurulamaması (ör. disk dolu, izin hatası) CLI'nin
+    - Log altyapısının kurulamaması (ör. disk dolu, izin hatası) masaüstü uygulamasının
       çalışmasını engellememelidir; böyle bir durumda sessizce konsola
       (stderr) düşülür ve kullanıcı ham bir traceback ile karşılaşmaz.
 """
@@ -58,7 +58,7 @@ def setup_logging(config: Config, console: bool = False) -> logging.Logger:
     Args:
         config: Yüklenmiş Config nesnesi.
         console: True ise konsola da log basılır (varsayılan kapalı,
-            çünkü CLI çıktısı Rich üzerinden ayrıca yönetiliyor).
+            çünkü masaüstü uygulamasında konsol çıktısı varsayılan olarak istenmiyor).
 
     Returns:
         Kurulmuş "netfather" logger'ı.
@@ -80,7 +80,7 @@ def setup_logging(config: Config, console: bool = False) -> logging.Logger:
         logger.addHandler(file_handler)
     except OSError:
         # Dosyaya log yazılamıyorsa (ör. izin reddedildi) sessizce
-        # konsola düş; kullanıcı CLI'yi normal şekilde kullanmaya devam
+        # konsola düş; kullanıcı uygulamayı normal şekilde kullanmaya devam
         # edebilmelidir.
         console = True
 
