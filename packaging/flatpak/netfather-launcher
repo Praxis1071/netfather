@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+export PYTHONPATH="/app/share/netfather${PYTHONPATH:+:$PYTHONPATH}"
+exec /usr/bin/python3 /app/share/netfather/netfather.py "$@"
