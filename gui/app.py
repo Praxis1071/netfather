@@ -140,7 +140,6 @@ class NetFatherApplication(Adw.Application):
         if window is None:
             window = NetFatherWindow(
                 self,
-                self.config,
                 self.monitoring,
                 state=self.state,
             )
