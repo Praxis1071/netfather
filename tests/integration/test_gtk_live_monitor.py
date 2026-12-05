@@ -96,6 +96,12 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
         assert window.stack.get_visible_child_name() == "live"
         assert window.map_page._started
         assert controller.started
+
+        window.map_page._update_map_extent(7)
+        compact_extent = window.map_page.map_area.get_content_width()
+        window.map_page._update_map_extent(20)
+        expanded_extent = window.map_page.map_area.get_content_width()
+        assert expanded_extent > compact_extent
         settings.set_property("gtk-enable-animations", False)
         pump(GLib, 0.15)
         assert window.map_page._animation_source is None
