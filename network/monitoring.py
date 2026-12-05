@@ -234,11 +234,14 @@ class MonitoringController:
             record.last_seen = datetime.now(timezone.utc)
             record.status = "online"
         elif record.last_seen_monotonic is not None:
-            record.status = (
-                "online"
-                if now - record.last_seen_monotonic <= self.offline_after_seconds
-                else "offline"
-            )
+            age = now - record.last_seen_monotonic
+            if age <= self.offline_after_seconds:
+                record.status = "online"
+            elif record.state == "FAILED":
+                record.status = "offline"
+            else:
+                # A stale or deleted cache entry is not proof of disconnection.
+                record.status = "unknown"
         else:
             record.status = "unknown"
 
@@ -246,8 +249,12 @@ class MonitoringController:
         for record in self._records.values():
             if record.last_seen_monotonic is None:
                 record.status = "unknown"
-            elif now - record.last_seen_monotonic > self.offline_after_seconds:
+            elif now - record.last_seen_monotonic <= self.offline_after_seconds:
+                record.status = "online"
+            elif record.state == "FAILED":
                 record.status = "offline"
+            else:
+                record.status = "unknown"
 
     def _context_for(self, network: NetworkStatus) -> tuple[str | None, str | None, str | None]:
         subnet = None
