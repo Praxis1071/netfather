@@ -17,6 +17,7 @@ from network.rtnetlink import (
     RTA_PRIORITY,
     RTM_NEWADDR,
     RTM_NEWLINK,
+    RTM_DELNEIGH,
     RTM_NEWNEIGH,
     RTM_NEWROUTE,
     RT_TABLE_MAIN,
@@ -137,7 +138,7 @@ def test_reachable_neighbor_confirms_presence():
 def test_deleted_neighbor_never_confirms_presence():
     fixed = struct.pack("=BBHiHBB", AF_INET, 0, 0, 4, NUD_REACHABLE, 0, 0)
     attrs = _attr(NDA_DST, socket.inet_pton(AF_INET, "192.168.10.25"))
-    neighbor = parse_neighbor(_message(30, fixed + attrs), {4: "wlan0"})
+    neighbor = parse_neighbor(_message(RTM_DELNEIGH, fixed + attrs), {4: "wlan0"})
     assert neighbor is not None
     assert neighbor.deleted
     assert not neighbor.confirms_presence
