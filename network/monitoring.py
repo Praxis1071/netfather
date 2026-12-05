@@ -1,0 +1,358 @@
+"""GTK-independent live local-network monitoring controller."""
+from __future__ import annotations
+
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from typing import Callable
+
+from network.interface import NetworkStatus, _network_status_from_snapshot
+from network.rtnetlink import (
+    NUD_FAILED,
+    NUD_INCOMPLETE,
+    NeighborInfo,
+    NetlinkMessage,
+    NetlinkSnapshot,
+    RTM_DELNEIGH,
+    RTM_NEWNEIGH,
+    RTM_NEWLINK,
+    RTM_DELLINK,
+    RTM_NEWADDR,
+    RTM_DELADDR,
+    RTM_NEWROUTE,
+    RTM_DELROUTE,
+    RtnetlinkClient,
+    RtnetlinkEventSocket,
+    parse_neighbor,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class MonitoredDevice:
+    """One locally observed device, grouped by interface and link-layer identity."""
+
+    key: str
+    addresses: tuple[str, ...]
+    mac: str | None
+    interface: str | None
+    state: str
+    status: str
+    last_seen: datetime | None
+
+    @property
+    def ip(self) -> str | None:
+        return next(
+            (address for address in self.addresses if ":" not in address),
+            self.addresses[0] if self.addresses else None,
+        )
+
+    @property
+    def label(self) -> str:
+        if self.ip:
+            return f"Device · {self.ip}"
+        return "Unknown device"
+
+
+@dataclass(frozen=True, slots=True)
+class MonitoringSnapshot:
+    """Immutable, UI-independent view of one monitoring cycle."""
+
+    captured_at: datetime
+    network: NetworkStatus
+    devices: tuple[MonitoredDevice, ...] = ()
+    error: str | None = None
+    warnings: tuple[str, ...] = ()
+    event_monitoring: bool = False
+
+    @property
+    def online_count(self) -> int:
+        return sum(device.status == "online" for device in self.devices)
+
+    @property
+    def offline_count(self) -> int:
+        return sum(device.status == "offline" for device in self.devices)
+
+    @property
+    def unknown_count(self) -> int:
+        return sum(device.status == "unknown" for device in self.devices)
+
+
+@dataclass
+class _DeviceRecord:
+    key: str
+    interface_index: int
+    interface: str | None
+    mac: str | None
+    addresses: set[str] = field(default_factory=set)
+    state: str = "UNKNOWN"
+    status: str = "unknown"
+    last_seen_monotonic: float | None = None
+    last_seen: datetime | None = None
+
+
+_NETWORK_CHANGE_TYPES = {
+    RTM_NEWLINK, RTM_DELLINK, RTM_NEWADDR, RTM_DELADDR,
+    RTM_NEWROUTE, RTM_DELROUTE,
+}
+
+
+class MonitoringController:
+    """Own the rtnetlink sources, reconciliation and presence state.
+
+    The controller contains no GTK, database, NetworkManager or subprocess
+    dependency. It can be started/stopped repeatedly and publishes immutable
+    snapshots from its worker thread; GUI consumers must marshal callbacks to
+    their toolkit's main context.
+    """
+
+    def __init__(
+        self,
+        *,
+        interval_seconds: float = 10.0,
+        offline_after_seconds: float = 45.0,
+        on_snapshot: Callable[[MonitoringSnapshot], None] | None = None,
+        client_factory: Callable[[], RtnetlinkClient] = RtnetlinkClient,
+        event_socket_factory: Callable[[], RtnetlinkEventSocket] = RtnetlinkEventSocket,
+    ) -> None:
+        if interval_seconds <= 0 or offline_after_seconds <= 0:
+            raise ValueError("monitoring intervals must be positive")
+        self.interval_seconds = interval_seconds
+        self.offline_after_seconds = offline_after_seconds
+        self.client_factory = client_factory
+        self.event_socket_factory = event_socket_factory
+        self._listeners: list[Callable[[MonitoringSnapshot], None]] = []
+        if on_snapshot is not None:
+            self._listeners.append(on_snapshot)
+        self._listeners_lock = threading.RLock()
+        self._records: dict[str, _DeviceRecord] = {}
+        self._context: tuple[str | None, str | None, str | None] | None = None
+        self._snapshot: MonitoringSnapshot | None = None
+        self._stop = threading.Event()
+        self._refresh = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._event_socket: RtnetlinkEventSocket | None = None
+        self._state_lock = threading.RLock()
+        self._warnings: tuple[str, ...] = ()
+
+    @property
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    @property
+    def snapshot(self) -> MonitoringSnapshot | None:
+        with self._state_lock:
+            return self._snapshot
+
+    def subscribe(self, callback: Callable[[MonitoringSnapshot], None]) -> Callable[[], None]:
+        with self._listeners_lock:
+            self._listeners.append(callback)
+
+        def unsubscribe() -> None:
+            with self._listeners_lock:
+                try:
+                    self._listeners.remove(callback)
+                except ValueError:
+                    pass
+
+        return unsubscribe
+
+    def start(self) -> None:
+        with self._state_lock:
+            if self.running:
+                return
+            self._stop.clear()
+            self._refresh.set()
+            self._thread = threading.Thread(
+                target=self._run, name="netfather-monitoring", daemon=True
+            )
+            self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._refresh.set()
+        event_socket = self._event_socket
+        if event_socket is not None:
+            event_socket.close()
+        thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join()
+            with self._state_lock:
+                self._thread = None
+                self._event_socket = None
+
+    def refresh_now(self) -> None:
+        if self.running:
+            self._refresh.set()
+
+    def _publish(self, snapshot: MonitoringSnapshot) -> None:
+        with self._state_lock:
+            self._snapshot = snapshot
+        with self._listeners_lock:
+            listeners = tuple(self._listeners)
+        for callback in listeners:
+            try:
+                callback(snapshot)
+            except Exception:
+                # A UI observer must not terminate the kernel event reader.
+                import logging
+                logging.getLogger("netfather.monitoring").exception(
+                    "Monitoring snapshot listener failed"
+                )
+
+    def _device_key(self, neighbor: NeighborInfo) -> str:
+        identity = neighbor.mac or neighbor.address
+        return f"{neighbor.interface_index}:{identity.lower()}"
+
+    def _apply_neighbor(self, neighbor: NeighborInfo, now: float) -> None:
+        if neighbor.state & (NUD_FAILED | NUD_INCOMPLETE):
+            return
+        key = self._device_key(neighbor)
+        record = self._records.get(key)
+        if record is None:
+            record = _DeviceRecord(
+                key=key,
+                interface_index=neighbor.interface_index,
+                interface=neighbor.interface,
+                mac=neighbor.mac,
+            )
+            self._records[key] = record
+        record.interface = neighbor.interface or record.interface
+        record.mac = neighbor.mac or record.mac
+        record.addresses.add(neighbor.address)
+        record.state = neighbor.state_name
+        if neighbor.confirms_presence and not neighbor.deleted:
+            record.last_seen_monotonic = now
+            record.last_seen = datetime.now(timezone.utc)
+            record.status = "online"
+        elif record.last_seen_monotonic is not None:
+            record.status = (
+                "online"
+                if now - record.last_seen_monotonic <= self.offline_after_seconds
+                else "offline"
+            )
+        else:
+            record.status = "unknown"
+
+    def _age_records(self, now: float) -> None:
+        for record in self._records.values():
+            if record.last_seen_monotonic is None:
+                record.status = "unknown"
+            elif now - record.last_seen_monotonic > self.offline_after_seconds:
+                record.status = "offline"
+
+    def _context_for(self, network: NetworkStatus) -> tuple[str | None, str | None, str | None]:
+        return (network.interface, network.local_ip, network.gateway)
+
+    def _reconcile(self) -> None:
+        try:
+            kernel_snapshot = self.client_factory().get_snapshot()
+        except (OSError, ValueError) as exc:
+            previous = self.snapshot
+            network = previous.network if previous else NetworkStatus()
+            devices = previous.devices if previous else ()
+            self._publish(MonitoringSnapshot(
+                captured_at=datetime.now(timezone.utc),
+                network=network,
+                devices=devices,
+                error=str(exc),
+                warnings=self._warnings,
+                event_monitoring=self._event_socket is not None,
+            ))
+            return
+
+        network = _network_status_from_snapshot(kernel_snapshot)
+        context = self._context_for(network)
+        if self._context is not None and context != self._context:
+            # Do not carry device presence from a previous local network into
+            # the new one. The first snapshot establishes the initial context.
+            self._records.clear()
+        self._context = context
+        now = time.monotonic()
+        for neighbor in kernel_snapshot.neighbors:
+            if not neighbor.deleted:
+                self._apply_neighbor(neighbor, now)
+        self._age_records(now)
+        self._publish(self._make_snapshot(network))
+
+    def _make_snapshot(self, network: NetworkStatus, error: str | None = None) -> MonitoringSnapshot:
+        devices = tuple(sorted(
+            (
+                MonitoredDevice(
+                    key=record.key,
+                    addresses=tuple(sorted(record.addresses)),
+                    mac=record.mac,
+                    interface=record.interface,
+                    state=record.state,
+                    status=record.status,
+                    last_seen=record.last_seen,
+                )
+                for record in self._records.values()
+            ),
+            key=lambda item: (item.status != "online", item.ip or "", item.key),
+        ))
+        return MonitoringSnapshot(
+            captured_at=datetime.now(timezone.utc),
+            network=network,
+            devices=devices,
+            error=error,
+            warnings=self._warnings,
+            event_monitoring=self._event_socket is not None,
+        )
+
+    def _handle_event(self, message: NetlinkMessage) -> None:
+        if message.message_type in {RTM_NEWNEIGH, RTM_DELNEIGH}:
+            neighbor = parse_neighbor(message)
+            if neighbor is not None:
+                self._apply_neighbor(neighbor, time.monotonic())
+                previous = self.snapshot
+                network = previous.network if previous else NetworkStatus()
+                self._age_records(time.monotonic())
+                self._publish(self._make_snapshot(network))
+        elif message.message_type in _NETWORK_CHANGE_TYPES:
+            self._refresh.set()
+
+    def _run(self) -> None:
+        event_socket = self.event_socket_factory()
+        try:
+            try:
+                event_socket.open()
+                self._event_socket = event_socket
+                self._warnings = ()
+            except OSError as exc:
+                self._warnings = (
+                    f"Kernel event subscription unavailable; periodic snapshots remain active: {exc}",
+                )
+                event_socket = None
+
+            self._reconcile()
+            next_reconcile = time.monotonic() + self.interval_seconds
+            while not self._stop.is_set():
+                if event_socket is not None:
+                    try:
+                        for message in event_socket.receive(timeout=0.5):
+                            if self._stop.is_set():
+                                break
+                            self._handle_event(message)
+                    except OSError as exc:
+                        if not self._stop.is_set():
+                            self._warnings = (
+                                f"Kernel event stream interrupted; periodic snapshots remain active: {exc}",
+                            )
+                        event_socket.close()
+                        event_socket = None
+                        self._event_socket = None
+                else:
+                    self._stop.wait(0.5)
+
+                now = time.monotonic()
+                if self._refresh.is_set() or now >= next_reconcile:
+                    self._refresh.clear()
+                    if self._stop.is_set():
+                        break
+                    self._reconcile()
+                    next_reconcile = time.monotonic() + self.interval_seconds
+        finally:
+            if event_socket is not None:
+                event_socket.close()
+            self._event_socket = None
