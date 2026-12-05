@@ -67,68 +67,32 @@ def test_interface_named_reachable_is_not_a_confirmation():
 
 
 
-def test_presence_monitor_stop_kills_unresponsive_child_and_joins_reader(monkeypatch) -> None:
-    import subprocess
+def test_presence_monitor_uses_rtnetlink_and_stops_cleanly(monkeypatch) -> None:
     import threading
-
     from network.presence import PresenceMonitor
 
-    child_ready = threading.Event()
-    reader_started = threading.Event()
-    child_exit = threading.Event()
+    opened = threading.Event()
+    closed = threading.Event()
+    stop_wait = threading.Event()
 
-    class BlockingStdout:
-        def __iter__(self):
-            return self
+    class FakeEventSocket:
+        def open(self):
+            opened.set()
 
-        def __next__(self):
-            reader_started.set()
-            child_exit.wait(timeout=2)
-            raise StopIteration
+        def receive(self, timeout=None):
+            stop_wait.wait(timeout=timeout)
+            return ()
 
-        def close(self) -> None:
-            pass
+        def close(self):
+            stop_wait.set()
+            closed.set()
 
-    class UnresponsiveChild:
-        def __init__(self) -> None:
-            self.stdout = BlockingStdout()
-            self.returncode = None
-            self.terminate_called = False
-            self.kill_called = False
-            self.wait_calls = 0
-
-        def terminate(self) -> None:
-            self.terminate_called = True
-
-        def wait(self, timeout=None) -> int:
-            self.wait_calls += 1
-            if timeout is not None:
-                raise subprocess.TimeoutExpired("ip monitor neigh", timeout)
-            self.returncode = -9
-            return self.returncode
-
-        def kill(self) -> None:
-            self.kill_called = True
-            self.returncode = -9
-            child_exit.set()
-
-        def poll(self):
-            return self.returncode
-
-    child = UnresponsiveChild()
-
-    def fake_popen(*_args, **_kwargs):
-        child_ready.set()
-        return child
-
-    monkeypatch.setattr("network.presence.subprocess.Popen", fake_popen)
+    monkeypatch.setattr("network.presence.RtnetlinkEventSocket", FakeEventSocket)
     monitor = PresenceMonitor(lambda _event: None)
     monitor.start()
-    assert child_ready.wait(timeout=2)
-    assert reader_started.wait(timeout=2)
 
+    assert opened.wait(timeout=2)
     monitor.stop()
 
-    assert child.terminate_called
-    assert child.kill_called
+    assert closed.is_set()
     assert not monitor.running
