@@ -67,7 +67,7 @@ The four initial dumps are sequential, not an atomic kernel transaction. The con
 ## Presence semantics
 
 - **Online:** a recent NUD REACHABLE observation supports presence.
-- **Offline:** a previous positive observation exceeded the configured grace period.
+- **Offline:** explicit NUD FAILED evidence remains after the configured grace period.
 - **Unknown:** the record exists only as cache evidence or no positive observation has been seen.
 - STALE, DELAY, PROBE, PERMANENT, NOARP, NONE, FAILED, INCOMPLETE and a deleted neighbor do not independently confirm presence.
 - A missing neighbor entry or a failed snapshot is not proof that a device is offline.
