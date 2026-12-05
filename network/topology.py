@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from core.i18n import tr
 from network.monitoring import MonitoringSnapshot
 
 
@@ -45,7 +46,7 @@ def build_topology(snapshot: MonitoringSnapshot) -> NetworkTopology:
     network = snapshot.network
     topology.nodes.append(TopologyNode(
         key="router",
-        label="Router/Gateway",
+        label=tr("Router/Gateway"),
         kind="router",
         ip=network.gateway,
         online=bool(network.gateway),
