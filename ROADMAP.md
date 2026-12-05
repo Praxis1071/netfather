@@ -126,7 +126,7 @@ Runtime paket bağımlılığı PyGObject ile sınırlandırıldı. Ağ iletişi
 - [x] GNOME 51 Flatpak manifestini oluştur.
 - [x] Desktop entry, AppStream metainfo ve SVG uygulama simgesi ekle.
 - [ ] Runtime Python/GTK bağımlılıklarını tekrarlanabilir biçimde paketle.
-- [x] Başlangıç izinlerini minimumda tut: display/IPC ve gerekli ağ paylaşımı.
+- [x] Başlangıç izinlerini minimumda tut: display/IPC, yalnızca uygulamanın kendi D-Bus adı ve gerekli ağ paylaşımı.
 - [ ] NETLINK_ROUTE dump ve multicast erişimini sandbox içinde doğrula.
 - [ ] Sandbox'ta Ethernet/Wi-Fi ve IPv4/IPv6 testleri.
 - [ ] Flatpak build/install/run/uninstall CI adımı (build/install/run smoke testleri eklendi; CI doğrulaması bekleniyor).
