@@ -13,6 +13,7 @@ from network.interface import NetworkStatus, _network_status_from_snapshot
 from network.rtnetlink import (
     NUD_FAILED,
     NUD_INCOMPLETE,
+    NTF_PROXY,
     NLMSG_OVERRUN,
     NeighborInfo,
     NetlinkMessage,
@@ -226,6 +227,10 @@ class MonitoringController:
         return f"{neighbor.interface_index}:{identity.lower()}"
 
     def _apply_neighbor(self, neighbor: NeighborInfo, now: float) -> None:
+        # Proxy ARP/NDP entries represent addresses answered on behalf of
+        # another host, not a device observed on this local network.
+        if neighbor.flags & NTF_PROXY:
+            return
         key = self._device_key(neighbor)
         record = self._records.get(key)
         if record is None:
