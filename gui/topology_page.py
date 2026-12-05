@@ -6,23 +6,22 @@ from datetime import datetime
 
 from gi.repository import Gdk, GLib, Gtk
 
-from core.database import Database
 from core.i18n import tr
-from gui.tasks import BackgroundTaskRunner
+from network.monitoring import MonitoringController, MonitoringSnapshot
 from network.topology import NetworkTopology, TopologyNode, build_topology
 
 
 class TopologyPage(Gtk.Box):
     """Show the local gateway as a hub and observed devices around it."""
 
-    def __init__(self, database: Database, tasks: BackgroundTaskRunner, on_stop=None) -> None:
+    def __init__(self, controller: MonitoringController, on_stop=None) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.set_margin_top(24)
         self.set_margin_bottom(24)
         self.set_margin_start(24)
         self.set_margin_end(24)
-        self.database = database
-        self.tasks = tasks
+        self.controller = controller
+        self._unsubscribe_controller = None
         self.on_stop = on_stop
         self._started = False
         self._cleaned = False
@@ -86,23 +85,19 @@ class TopologyPage(Gtk.Box):
         if self._started:
             return
         self._started = True
-        self.refresh()
-        self._refresh_source = GLib.timeout_add_seconds(5, self._periodic_refresh)
-
-    def _periodic_refresh(self) -> bool:
-        if self.get_root() is None:
-            self._refresh_source = None
-            return GLib.SOURCE_REMOVE
-        if not self._busy:
-            self.refresh()
-        return GLib.SOURCE_CONTINUE
+        self._unsubscribe_controller = self.controller.subscribe(self._on_snapshot)
+        self.controller.start()
+        if self.controller.snapshot is not None:
+            self._on_snapshot(self.controller.snapshot)
+        else:
+            self.status.set_text(tr("Waiting for the first kernel network snapshot…"))
 
     def stop(self) -> None:
-        """Pause periodic refresh while keeping the page reusable."""
+        """Detach this page from the controller without owning its lifecycle."""
         self._started = False
-        if self._refresh_source is not None:
-            GLib.source_remove(self._refresh_source)
-            self._refresh_source = None
+        if self._unsubscribe_controller is not None:
+            self._unsubscribe_controller()
+            self._unsubscribe_controller = None
         self.popover.popdown()
 
     def cleanup(self) -> None:
@@ -114,39 +109,39 @@ class TopologyPage(Gtk.Box):
         self._cleaned = True
 
     def refresh(self) -> None:
-        if self._busy:
-            return
-        self._busy = True
-        self.refresh_button.set_sensitive(False)
-        self.status.set_text(tr("Updating local network map…"))
-        self.tasks.submit(
-            lambda: build_topology(self.database),
-            self._refresh_finished,
-            self._refresh_failed,
-        )
+        self.status.set_text(tr("Requesting a fresh kernel network snapshot…"))
+        self.controller.refresh_now()
 
-    def _refresh_finished(self, topology: NetworkTopology) -> None:
-        self._busy = False
-        self.refresh_button.set_sensitive(True)
-        self._topology = topology
-        devices = [node for node in topology.nodes if node.key.startswith("device:")]
-        online = sum(1 for node in devices if node.online)
-        offline = len(devices) - online
-        gateway = next((node for node in topology.nodes if node.kind == "router"), None)
-        gateway_ip = gateway.ip if gateway and gateway.ip else tr("Unknown")
+    def _on_snapshot(self, snapshot: MonitoringSnapshot) -> None:
+        if self._cleaned:
+            return
+        GLib.idle_add(self._refresh_finished, snapshot)
+
+    def _refresh_finished(self, snapshot: MonitoringSnapshot) -> bool:
+        if self._cleaned:
+            return GLib.SOURCE_REMOVE
+        self._topology = build_topology(snapshot)
+        devices = [node for node in self._topology.nodes if node.kind == "device"]
+        online = sum(node.status == "online" for node in devices)
+        offline = sum(node.status == "offline" for node in devices)
+        unknown = len(devices) - online - offline
+        gateway = snapshot.network.gateway or tr("Unknown")
         self.summary.set_text(
-            tr("{v0} devices  •  {v1} online  •  {v2} offline", v0=len(devices), v1=online, v2=offline)
+            tr("{v0} devices  •  {v1} online  •  {v2} offline  •  {v3} unknown",
+               v0=len(devices), v1=online, v2=offline, v3=unknown)
         )
-        self.status.set_text(
-            tr("Gateway: {v0}  •  Updated {v1}", v0=gateway_ip, v1=datetime.now().astimezone().strftime("%H:%M:%S"))
-        )
+        if snapshot.error:
+            status = tr("Network data temporarily unavailable: {v0}", v0=snapshot.error)
+        else:
+            status = tr("Gateway: {v0}  •  Updated {v1}",
+                        v0=gateway,
+                        v1=snapshot.captured_at.astimezone().strftime("%H:%M:%S"))
+        if not snapshot.event_monitoring and snapshot.warnings:
+            status += "  •  " + tr("Polling fallback")
+        self.status.set_text(status)
         self._render_device_list(devices)
         self.map_area.queue_draw()
-
-    def _refresh_failed(self, error: BaseException) -> None:
-        self._busy = False
-        self.refresh_button.set_sensitive(True)
-        self.status.set_text(tr("Unable to update network map: {v0}", v0=error))
+        return GLib.SOURCE_REMOVE
 
     def _render_device_list(self, devices: list[TopologyNode]) -> None:
         while (child := self.device_list.get_first_child()) is not None:
@@ -159,8 +154,13 @@ class TopologyPage(Gtk.Box):
             content.set_margin_bottom(8)
             content.set_margin_start(10)
             content.set_margin_end(10)
-            state = Gtk.Label(label="●", xalign=0)
-            state.add_css_class("status-ok" if node.online else "status-error")
+            glyph = {"online": "●", "offline": "○", "unknown": "?"}.get(node.status, "?")
+            state = Gtk.Label(label=glyph, xalign=0)
+            state.add_css_class(
+                "status-ok" if node.status == "online"
+                else "status-error" if node.status == "offline"
+                else "dim-label"
+            )
             content.append(state)
             name = Gtk.Label(label=node.label, xalign=0)
             name.set_hexpand(True)
@@ -236,7 +236,11 @@ class TopologyPage(Gtk.Box):
             cr.move_to(cx, cy)
             cr.line_to(x, y)
             cr.stroke()
-            color = (0.18, 0.78, 0.48) if node.online else (0.88, 0.30, 0.28)
+            color = (
+                (0.18, 0.78, 0.48) if node.status == "online"
+                else (0.88, 0.30, 0.28) if node.status == "offline"
+                else (0.72, 0.68, 0.42)
+            )
             cr.set_source_rgba(*color, 0.18)
             cr.arc(x, y, 25, 0, 2 * math.pi)
             cr.fill()
@@ -297,9 +301,17 @@ class TopologyPage(Gtk.Box):
         title = Gtk.Label(label=node.label, xalign=0)
         title.add_css_class("title-3")
         panel.append(title)
-        state_text = tr("Online") if node.online else tr("Offline")
+        state_text = {
+            "online": tr("Online"),
+            "offline": tr("Offline"),
+            "unknown": tr("Unknown"),
+        }.get(node.status, tr("Unknown"))
         state = Gtk.Label(label=state_text, xalign=0)
-        state.add_css_class("status-ok" if node.online else "status-error")
+        state.add_css_class(
+            "status-ok" if node.status == "online"
+            else "status-error" if node.status == "offline"
+            else "dim-label"
+        )
         panel.append(state)
 
         details = [
@@ -309,6 +321,7 @@ class TopologyPage(Gtk.Box):
             (tr("Manufacturer"), node.vendor),
             (tr("Network interface"), node.interface),
             (tr("Last seen"), self._format_time(node.last_seen)),
+            (tr("Neighbor state"), node.detail),
         ]
         if node.kind == "router":
             details = [
