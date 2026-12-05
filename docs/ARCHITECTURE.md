@@ -1,75 +1,72 @@
 # NetFather Architecture
 
-NetFather Linux-only bir GTK4 masaüstü uygulamasıdır. UI, uygulama state'i ve ağ motoru birbirinden ayrılır; GTK sayfaları ağ/policy iş mantığını yeniden uygulamaz.
+NetFather, Linux masaüstünde Flatpak olarak dağıtılması hedeflenen GTK4/Libadwaita canlı yerel ağ izleme uygulamasıdır.
+
+## Ürün sınırı
+Tek iş: kullanıcının bağlı olduğu yerel ağda gözlemlenebilen cihazları keşfetmek ve çevrimiçi/çevrimdışı/belirsiz durumlarını göstermek.
+
+Uygulama firewall, enforcement, profil, kural, zamanlama, parental control, port taraması, servis envanteri veya trafik analizi yapmaz.
+
+## Hedef mimari
+```text
+GTK4 / Libadwaita
+       |
+       v
+Application State + Live Monitoring Controller
+       |
+       +---- Initial local neighbor snapshot
+       +---- rtnetlink neighbor notifications
+       +---- Active network/interface changes
+       +---- Bounded reconciliation timer
+       |
+       v
+Device Presence + Identity
+       |
+       v
+Minimal local device store
+```
 
 ## Katmanlar
+- **gui/**: açılış ekranı, radyal canlı harita, cihaz ayrıntısı ve erişilebilir ikincil liste.
+- **network/**: yerel arayüz/gateway tespiti, neighbor snapshot/event kaynağı, discovery ve presence.
+- **core/**: yapılandırma, yerel veri yolu, log ve uygulama yaşam döngüsü.
+- **models/**: yalnızca canlı izleme için gerekli minimum yerel cihaz kayıtları (kalıcılık gereksinimi doğrulanırsa).
 
-1. **gui/** — GTK4/Libadwaita hedefli presentation layer, navigation, page lifecycle ve background-task entegrasyonu.
-2. **manager/** — device/profile/rule/event yönetimi ve policy kararları.
-3. **network/** — interface bilgisi, discovery, identity, presence ve topology gözlemleri.
-4. **firewall/** — nftables enforcement backend'i; policy kararı üretmez.
-5. **monitor/** — Linux interface/traffic telemetry.
-6. **scheduler/** — zamanlanmış policy → enforcement senkronizasyonu.
-7. **core/** — configuration, database, logging, privileges ve ortak runtime servisleri.
-8. **models/** — SQLAlchemy persistence modelleri.
+Eski `firewall/`, `scheduler/`, policy/profile/rule manager ve bunlara bağlı veri modelleri hedef mimarinin parçası değildir; bağımlılıkları temizlenip testleri taşındıktan sonra kaldırılacaktır.
 
-Discovery sonucu doğrudan firewall komutu üretmez:
+## Flatpak sınırı
+- GNOME Platform/SDK üzerinde GTK4 + Libadwaita.
+- Yalnızca gerekli display socket'leri, IPC ve ağ paylaşımı.
+- Host filesystem erişimi, host command araması, root, pkexec ve geniş system-bus izinleri yok.
+- Ağ gözlemi sandbox içinde kullanılabilir rtnetlink/neighbor verileriyle yapılmalı.
+- Raw socket/ARP aktif taraması temel işlev için zorunlu olmamalı.
+- Flatpak runtime içinde bulunacağı garanti olmayan `ip`, `getent`, `nmap` gibi host komutlarına bağımlılık bırakılmamalı.
+- Sandbox sınırları nedeniyle erişilemeyen veri açıkça “Bilinmiyor” olarak gösterilmeli; izinleri gereksiz yere genişletmek yerine pasif çalışma tercih edilmeli.
 
-`network → manager/identity → PolicyEngine → FirewallEngine → firewall backend`
+## Durum modeli
+- Çevrimiçi: yeterli güncel pozitif gözlem.
+- Çevrimdışı: grace period ve doğrulama sonrası yokluk.
+- Belirsiz: veri alınamadı, kaynak başarısız veya kanıt çelişkili.
+- Tek bir neighbor-cache silinmesi cihazı hemen çevrimdışı yapmaz. Ağ/arayüz değişiminde önceki ağın kayıtları yeni ağın canlı cihazları gibi gösterilmez.
 
-## GUI modül sınırları
+## İş parçacığı ve yaşam döngüsü
+- Network I/O ve reconciliation GTK ana thread'inin dışında çalışır.
+- GTK state güncellemeleri ana thread'e aktarılır.
+- Başlatma/durdurma idempotent olmalıdır.
+- İzleme durunca timer, event subscription ve worker kaynakları temizlenir.
+- Pencere kapanınca veritabanı/servis kapatılmadan önce çalışan reconciliation tamamlanır.
 
-Her büyük GTK workspace ayrı modüldedir:
+## Veri ilkeleri
+- Bilgi yerel cihazda kalır.
+- IP/MAC/hostname/üretici yalnızca kaynak kanıtı varsa gösterilir.
+- Bilinmeyen değerler tahmin edilmez.
+- Trafik payload'ı, ziyaret edilen siteler veya paket içerikleri tutulmaz.
+- Kalıcı veri yalnız ürün için gerekli asgari cihaz bilgisiyle sınırlandırılır.
 
-- `gui/base_page.py` — ortak page primitive ve section helper.
-- `gui/dashboard_page.py`
-- `gui/discovery_page.py`
-- `gui/devices_page.py`
-- `gui/topology_page.py`
-- `gui/profiles_page.py`
-- `gui/rules_page.py`
-- `gui/monitoring_page.py`
-- `gui/events_page.py`
-- `gui/state.py` — ortak application state.
-- `gui/tasks.py` — background worker ve GTK ana-thread callback köprüsü.
-- `gui/window.py` — yalnızca ana pencere/navigation composition.
-
-Eski birleşik `gui/pages.py` modülü kaldırılmıştır. Bu sınır, tek bir GTK dosyasının büyüyerek tüm workspace'leri ve iş mantığını içine almasını önlemek için regression test ile korunur.
-
-## Device lifecycle
-
-`discovery → DeviceManager.reconcile_discovery → Device + Observation/Event → PolicyEngine → FirewallEngine`
-
-Linux neighbor olayları bilinen cihazlar için hızlı online/offline geçişi sağlayabilir; debounced discovery reconciliation ve periyodik tarama güvenlik/safety reconciliation olarak kalır.
-
-## Enforcement lifecycle
-
-`effective policy → protected-IP filtering → topology validation → nftables named-set update`
-
-Firewall backend'i yalnızca NetFather'ın `inet netfather` tablosunu yönetir. Normal policy değişiklikleri tabloyu yeniden oluşturmaz. Rollback de tabloyu silmek yerine yalnızca NetFather'ın blocking set'ini temizler.
-
-Gerçek remote-device enforcement yalnızca trafik NetFather'ın doğrulanmış gateway/router/inline yolundan geçtiğinde anlamlıdır.
-
-## Database
-
-SQLite + SQLAlchemy kullanılır. Model registry `models/__init__.py` üzerinden tamamlanır ve `Database.init_db()` additive/idempotent migration uygular.
-
-Kalıcı device identity için MAC/IP gözlemleri, discovery source, confidence ve enrichment geçmişi saklanır.
-
-## Test architecture
-
-Testler:
-
-- unit tests: `tests/test_*.py`
-- Linux firewall integration: `tests/integration/test_firewall_netns.py`
-- architecture regression: `tests/test_architecture.py`
-
-Firewall correctness yalnızca unit testlere bırakılmaz; network namespace integration testi gerçek nftables paket davranışını ve enforcement recovery yolunu doğrular.
-
-## Privilege boundary
-
-GTK uygulaması root olarak çalıştırılmamalıdır. Discovery/enforcement için gereken ayrıcalıklar mümkün olduğunca operasyon bazında sınırlandırılmalı ve uzun vadede D-Bus + polkit üzerinden ayrıcalıklı Linux servisine taşınmalıdır.
-
-## Retired architectures
-
-CLI ve TUI artık proje hedefi değildir. Windows/macOS runtime dalları da proje kapsamı dışındadır. Yeni özellikler GTK4 + Linux architecture sınırları içinde geliştirilmelidir.
+## Temizlik sırası
+1. Canlı izleme runtime import zincirini sabitle.
+2. Flatpak uyumsuz host command/raw socket varsayımlarını kaldır.
+3. Eski GUI workspace'lerini ve bunlara ait state/config alanlarını kaldır.
+4. Firewall, policy, profile, rule, scheduler ve bandwidth modüllerini bağımlılık sırasıyla kaldır.
+5. Gereksiz SQL tablolarını ve migration'ları kaldır; mevcut kullanıcı verisini bozma.
+6. Bağımlılıkları, testleri, dokümantasyonu ve paket metadata'sını yeni mimariye göre daralt.
