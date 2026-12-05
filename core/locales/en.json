@@ -38,5 +38,8 @@
   "Waiting for network data…": "Waiting for network data…",
   "Waiting for the first kernel network snapshot…": "Waiting for the first kernel network snapshot…",
   "{v0} devices  •  {v1} online  •  {v2} offline  •  {v3} unknown": "{v0} devices  •  {v1} online  •  {v2} offline  •  {v3} unknown",
-  "{v0} devices observed": "{v0} devices observed"
+  "{v0} devices observed": "{v0} devices observed",
+  "Device {v0}": "Device {v0}",
+  "ROUTER": "ROUTER",
+  "GATEWAY": "GATEWAY"
 }
