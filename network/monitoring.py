@@ -370,6 +370,7 @@ class MonitoringController:
                         event_socket.close()
                         event_socket = None
                         self._event_socket = None
+                        self._refresh.set()
                 else:
                     self._stop.wait(0.5)
 
