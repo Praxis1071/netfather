@@ -63,7 +63,7 @@ source .venv/bin/activate.fish
 
 ## Yol haritası
 
-Güncel ve tek geçerli geliştirme planı [ROADMAP.md](ROADMAP.md) içindedir.
+Güncel ve tek geçerli geliştirme planı [ROADMAP.md](ROADMAP.md) içindedir. Flatpak uyumluluk engelleri [docs/FLATPAK-READINESS.md](docs/FLATPAK-READINESS.md) içinde takip edilir.
 
 ## Lisans
 
