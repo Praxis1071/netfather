@@ -30,7 +30,10 @@ class TopologyPage(Gtk.Box):
         self._animation_source: int | None = None
         self._phase = 0.0
         self._style_manager = Adw.StyleManager.get_default()
-        self._style_signal = self._style_manager.connect("notify::dark", self._on_style_changed)
+        self._style_signals = (
+            self._style_manager.connect("notify::dark", self._on_style_changed),
+            self._style_manager.connect("notify::high-contrast", self._on_style_changed),
+        )
         self._settings = Gtk.Settings.get_default()
         self._settings_signal = None
         if self._settings is not None:
@@ -120,7 +123,8 @@ class TopologyPage(Gtk.Box):
             return
         self.stop()
         self.popover.unparent()
-        self._style_manager.disconnect(self._style_signal)
+        for signal_id in self._style_signals:
+            self._style_manager.disconnect(signal_id)
         if self._settings is not None and self._settings_signal is not None:
             self._settings.disconnect(self._settings_signal)
         self._cleaned = True
@@ -161,7 +165,26 @@ class TopologyPage(Gtk.Box):
             self.map_area.queue_draw()
 
     def _palette(self) -> dict[str, tuple[float, ...]]:
-        if self._style_manager.get_dark():
+        dark = self._style_manager.get_dark()
+        if self._style_manager.get_high_contrast():
+            if dark:
+                return {
+                    "background": (0.0, 0.0, 0.0),
+                    "foreground": (1.0, 1.0, 1.0),
+                    "muted": (0.82, 0.88, 0.94, 0.55),
+                    "line": (0.35, 0.78, 1.0),
+                    "router": (0.38, 0.82, 1.0),
+                    "router_fill": (0.08, 0.08, 0.08),
+                }
+            return {
+                "background": (1.0, 1.0, 1.0),
+                "foreground": (0.0, 0.0, 0.0),
+                "muted": (0.18, 0.22, 0.28, 0.48),
+                "line": (0.0, 0.24, 0.62),
+                "router": (0.0, 0.25, 0.72),
+                "router_fill": (0.91, 0.95, 1.0),
+            }
+        if dark:
             return {
                 "background": (0.055, 0.075, 0.105),
                 "foreground": (0.91, 0.94, 0.98),
