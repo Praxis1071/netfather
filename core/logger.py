@@ -53,7 +53,7 @@ def setup_logging(config: Config, console: bool = False) -> logging.Logger:
     Kök NetFather logger'ını config'e göre kurar.
 
     Log dosyası oluşturulamazsa (izin, disk vb. sorunları) logging sessizce
-    yalnızca konsola (stderr) düşer; bu durum CLI'nin çalışmasını engellemez.
+    yalnızca konsola (stderr) düşer; bu durum uygulamanın çalışmasını engellemez.
 
     Args:
         config: Yüklenmiş Config nesnesi.
@@ -104,7 +104,7 @@ def reset_logging() -> None:
     Logger kurulumunu sıfırlar.
 
     Yalnızca test senaryolarında, her testin logging'i kendi config'iyle
-    yeniden kurabilmesi için kullanılır; normal CLI akışında çağrılmaz.
+    yeniden kurabilmesi için kullanılır; normal uygulama akışında çağrılmaz.
     """
     global _configured
     logger = logging.getLogger("netfather")
