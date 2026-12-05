@@ -36,7 +36,8 @@ The build and sandbox smoke-test job has been added but its successful result ha
 The manifest currently requests only:
 - display socket: Wayland and fallback X11;
 - IPC sharing for desktop integration;
-- network namespace sharing for local network observation.
+- network namespace sharing for local network observation;
+- ownership of the application's exact D-Bus name for GApplication registration, not unrestricted session-bus access.
 
 It does not request host filesystem access, broad system-bus access, device access, root, privileged helpers or raw-device permissions.
 
