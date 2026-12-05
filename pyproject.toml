@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "netfather"
 version = "0.5.0"
-description = "Linux için Flatpak hedefli GTK4/Libadwaita canlı yerel ağ izleme uygulaması."
+description = "Linux için GTK4/Libadwaita tabanlı, salt-okunur canlı yerel ağ izleme uygulaması."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
