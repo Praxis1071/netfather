@@ -139,9 +139,9 @@ class LivePresenceService:
                 snapshot = self.discovery.scan(
                     timeout_seconds=3,
                     active_timeout_seconds=1,
-                    mode="hybrid",
+                    mode="passive",
                     hostname_resolution=False,
-                    vendor_detection=True,
+                    vendor_detection=False,
                     os_detection=False,
                     auto_register=self.auto_register,
                     offline_after_seconds=self.offline_after_seconds,
