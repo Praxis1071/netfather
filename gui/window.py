@@ -8,10 +8,9 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
 from core.config import Config
-from core.database import Database
 from core.i18n import tr
 from gui.state import ApplicationState
-from gui.tasks import BackgroundTaskRunner
+from network.monitoring import MonitoringController
 from gui.topology_page import TopologyPage
 
 
@@ -22,17 +21,15 @@ class NetFatherWindow(Adw.ApplicationWindow):
         self,
         app: Gtk.Application,
         config: Config,
-        database: Database,
+        controller: MonitoringController,
         *,
         state: ApplicationState,
-        tasks: BackgroundTaskRunner,
     ) -> None:
         super().__init__(application=app, title="NetFather")
         self.set_default_size(1120, 760)
         self.set_size_request(360, 480)
         self.app = app
         self.state = state
-        self.tasks = tasks
         self._monitoring = False
         self._closing = False
         self._unsubscribe_state = state.subscribe(self._refresh_network_status)
@@ -51,7 +48,7 @@ class NetFatherWindow(Adw.ApplicationWindow):
         self.set_content(self.toolbar)
 
         self._build_landing()
-        self.map_page = TopologyPage(database, tasks, on_stop=self._stop_monitoring)
+        self.map_page = TopologyPage(controller, on_stop=self._stop_monitoring)
         self.stack.add_named(self.map_page, "live")
         self.stack.set_visible_child_name("home")
         self.connect("close-request", self._on_close_request)
