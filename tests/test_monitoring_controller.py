@@ -1,0 +1,135 @@
+import threading
+from datetime import datetime, timezone
+
+from network.interface import NetworkStatus
+from network.monitoring import MonitoringController
+from network.rtnetlink import (
+    AF_INET,
+    NUD_REACHABLE,
+    NUD_STALE,
+    NeighborInfo,
+    NetlinkSnapshot,
+)
+
+
+def _neighbor(ip, state, *, mac="aa:bb:cc:dd:ee:01", interface="wlan0"):
+    return NeighborInfo(
+        family=AF_INET,
+        interface_index=3,
+        interface=interface,
+        address=ip,
+        mac=mac,
+        state=state,
+        state_name="REACHABLE" if state == NUD_REACHABLE else "STALE",
+        deleted=False,
+    )
+
+
+def test_controller_exposes_reachable_and_unknown_cache_records():
+    controller = MonitoringController()
+    controller._context = ("wlan0", "192.168.1.0/24", "192.168.1.1")
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+    controller._apply_neighbor(_neighbor("192.168.1.21", NUD_STALE, mac="aa:bb:cc:dd:ee:02"), now=10.0)
+
+    snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
+
+    assert snapshot.online_count == 1
+    assert snapshot.unknown_count == 1
+    assert snapshot.devices[0].ip == "192.168.1.20"
+    assert snapshot.devices[0].status == "online"
+    assert snapshot.devices[1].status == "unknown"
+
+
+def test_controller_applies_offline_grace_period():
+    controller = MonitoringController(offline_after_seconds=45)
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+
+    controller._age_records(now=54.0)
+    assert next(iter(controller._records.values())).status == "online"
+
+    controller._age_records(now=56.0)
+    assert next(iter(controller._records.values())).status == "offline"
+
+
+def test_controller_keeps_existing_state_when_snapshot_source_fails(monkeypatch):
+    controller = MonitoringController()
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+
+    class BrokenClient:
+        def get_snapshot(self):
+            raise OSError("kernel source unavailable")
+
+    controller.client_factory = BrokenClient
+    controller._reconcile()
+
+    assert controller.snapshot is not None
+    assert controller.snapshot.error == "kernel source unavailable"
+    assert controller.snapshot.devices[0].status == "online"
+
+
+def test_controller_does_not_mix_records_across_network_contexts():
+    controller = MonitoringController()
+    first = NetlinkSnapshot()
+    controller._context = controller._context_for(
+        NetworkStatus(interface="wlan0", local_ip="192.168.1.10",
+                      gateway="192.168.1.1", prefix_length=24)
+    )
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+
+    changed = controller._context_for(
+        NetworkStatus(interface="wlan0", local_ip="10.0.0.10",
+                      gateway="10.0.0.1", prefix_length=24)
+    )
+    if changed != controller._context:
+        controller._records.clear()
+    controller._context = changed
+
+    assert controller._records == {}
+
+
+def test_controller_preserves_presence_across_dhcp_change_in_same_subnet():
+    controller = MonitoringController()
+    first = controller._context_for(
+        NetworkStatus(interface="wlan0", local_ip="192.168.1.10",
+                      gateway="192.168.1.1", prefix_length=24)
+    )
+    second = controller._context_for(
+        NetworkStatus(interface="wlan0", local_ip="192.168.1.99",
+                      gateway="192.168.1.1", prefix_length=24)
+    )
+    assert first == second
+
+
+def test_controller_start_stop_owns_event_socket_and_publishes_snapshot():
+    opened = threading.Event()
+    closed = threading.Event()
+    published = threading.Event()
+
+    class FakeEventSocket:
+        def open(self):
+            opened.set()
+
+        def receive(self, timeout=None):
+            threading.Event().wait(timeout or 0)
+            return ()
+
+        def close(self):
+            closed.set()
+
+    class FakeClient:
+        def get_snapshot(self):
+            return NetlinkSnapshot()
+
+    controller = MonitoringController(
+        interval_seconds=30,
+        client_factory=FakeClient,
+        event_socket_factory=FakeEventSocket,
+        on_snapshot=lambda _snapshot: published.set(),
+    )
+    controller.start()
+    assert opened.wait(timeout=2)
+    assert published.wait(timeout=2)
+    controller.stop()
+
+    assert closed.is_set()
+    assert not controller.running
