@@ -133,7 +133,7 @@ class TopologyPage(Gtk.Box):
             self.device_list.remove(child)
         for node in sorted(devices, key=lambda item: (not item.online, item.label.casefold())):
             row = Gtk.ListBoxRow()
-            row.node = node
+            row.set_name(node.key)
             content = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
             content.set_margin_top(8)
             content.set_margin_bottom(8)
@@ -263,7 +263,8 @@ class TopologyPage(Gtk.Box):
             self._show_details(nearest, x, y)
 
     def _on_list_activated(self, _list, row) -> None:
-        node = getattr(row, "node", None)
+        key = row.get_name()
+        node = next((item for item in self._topology.nodes if item.key == key), None)
         if node is not None:
             self._show_details(node, self.map_area.get_width() / 2, self.map_area.get_height() / 2)
 
