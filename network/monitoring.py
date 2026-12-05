@@ -12,6 +12,7 @@ from network.interface import NetworkStatus, _network_status_from_snapshot
 from network.rtnetlink import (
     NUD_FAILED,
     NUD_INCOMPLETE,
+    NLMSG_OVERRUN,
     NeighborInfo,
     NetlinkMessage,
     NetlinkSnapshot,
@@ -310,7 +311,9 @@ class MonitoringController:
         )
 
     def _handle_event(self, message: NetlinkMessage) -> None:
-        if message.message_type in {RTM_NEWNEIGH, RTM_DELNEIGH}:
+        if message.message_type == NLMSG_OVERRUN:
+            self._refresh.set()
+        elif message.message_type in {RTM_NEWNEIGH, RTM_DELNEIGH}:
             neighbor = parse_neighbor(message)
             if neighbor is not None:
                 self._apply_neighbor(neighbor, time.monotonic())
