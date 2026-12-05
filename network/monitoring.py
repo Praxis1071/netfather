@@ -55,7 +55,7 @@ class MonitoredDevice:
         if self.ip:
             suffix = self.ip.rsplit(".", 1)[-1] if "." in self.ip else self.ip.split(":")[-1]
             return tr("Device {v0}", v0=suffix)
-        return "Unknown device"
+        return tr("Unknown device")
 
 
 @dataclass(frozen=True, slots=True)
