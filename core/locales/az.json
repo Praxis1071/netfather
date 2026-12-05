@@ -38,5 +38,8 @@
   "Waiting for network data…": "Şəbəkə məlumatı gözlənilir…",
   "Waiting for the first kernel network snapshot…": "İlk nüvə şəbəkə görüntüsü gözlənilir…",
   "{v0} devices  •  {v1} online  •  {v2} offline  •  {v3} unknown": "{v0} cihaz  •  {v1} onlayn  •  {v2} oflayn  •  {v3} naməlum",
-  "{v0} devices observed": "{v0} cihaz müşahidə edildi"
+  "{v0} devices observed": "{v0} cihaz müşahidə edildi",
+  "Device {v0}": "Cihaz {v0}",
+  "ROUTER": "MARŞRUTLAYICI",
+  "GATEWAY": "ŞLÜZ"
 }
