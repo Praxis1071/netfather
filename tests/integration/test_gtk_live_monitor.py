@@ -30,7 +30,7 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
     import gi
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
-    from gi.repository import Adw, Gio, GLib
+    from gi.repository import Adw, Gio, GLib, Gtk
     from core.i18n import set_language
     from gui.state import ApplicationState
     from gui.theme import ThemeController
@@ -56,6 +56,8 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
             pass
 
     Adw.init()
+    settings = Gtk.Settings.get_default()
+    animations_before = settings.get_property('gtk-enable-animations')
     set_language(language)
     app = Adw.Application(
         application_id=f"org.praxis1071.NetFather.FlowTest.{language}",
@@ -94,8 +96,15 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
         assert window.stack.get_visible_child_name() == "live"
         assert window.map_page._started
         assert controller.started
+        settings.set_property("gtk-enable-animations", False)
+        pump(GLib, 0.15)
+        assert window.map_page._animation_source is None
+        settings.set_property("gtk-enable-animations", True)
+        pump(GLib, 0.15)
+        assert window.map_page._animation_source is not None
 
         window._stop_monitoring()
+        assert window.map_page._animation_source is None
         pump(GLib, 0.5)
         assert calls == [True, False]
         assert window.stack.get_visible_child_name() == "home"
@@ -105,4 +114,5 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
         window.cleanup()
         window.destroy()
         theme_controller.cleanup()
+        settings.set_property('gtk-enable-animations', animations_before)
         pump(GLib, 0.2)
