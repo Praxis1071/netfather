@@ -12,7 +12,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk
 
 from core.config import load_config
-from core.i18n import set_language, tr
+from core.i18n import set_language
 from core.logger import setup_logging
 from gui.theme import ThemeController
 from gui.state import ApplicationState
@@ -62,23 +62,11 @@ class NetFatherApplication(Adw.Application):
         def succeeded(active):
             if self._shutdown_complete or request != self._presence_request:
                 return
-            self.state.discovery.running = bool(active)
-            self.state.network.scanning = bool(active)
-            self.state.network.status_message = (
-                tr("Live monitoring is active.") if active else tr("Monitoring stopped.")
-            )
-            self.state.notify_changed()
             if on_complete is not None:
                 on_complete(True, None)
 
         def failed(error):
             if not self._shutdown_complete and request == self._presence_request:
-                self.state.discovery.running = False
-                self.state.network.scanning = False
-                self.state.network.status_message = tr(
-                    "Unable to start live monitoring: {error}", error=error
-                )
-                self.state.notify_changed()
                 if on_complete is not None:
                     on_complete(False, error)
 
@@ -90,11 +78,6 @@ class NetFatherApplication(Adw.Application):
         self.state.network.interface = getattr(status, "interface", None)
         self.state.network.local_ip = getattr(status, "local_ip", None)
         self.state.network.gateway = getattr(status, "gateway", None)
-        self.state.network.status_message = (
-            tr("Connected")
-            if self.state.network.interface or self.state.network.local_ip
-            else tr("No interface")
-        )
         self.state.notify_changed()
 
     def _on_monitoring_snapshot(self, snapshot: MonitoringSnapshot) -> None:
@@ -104,18 +87,6 @@ class NetFatherApplication(Adw.Application):
             self.state.network.interface = snapshot.network.interface
             self.state.network.local_ip = snapshot.network.local_ip
             self.state.network.gateway = snapshot.network.gateway
-            self.state.network.online_devices = snapshot.online_count
-            self.state.network.known_devices = len(snapshot.devices)
-            self.state.discovery.scanned = len(snapshot.devices)
-            self.state.discovery.error = snapshot.error
-            if snapshot.error:
-                self.state.network.status_message = tr(
-                    "Network observation temporarily unavailable."
-                )
-            else:
-                self.state.network.status_message = tr(
-                    "{v0} devices observed", v0=len(snapshot.devices)
-                )
             self.state.notify_changed()
             return GLib.SOURCE_REMOVE
 
@@ -126,8 +97,6 @@ class NetFatherApplication(Adw.Application):
             self.config = load_config()
             setup_logging(self.config)
             set_language(self.config.ui.language)
-            self.state.discovery.status_message = tr("Ready")
-            self.state.network.status_message = tr("Ready")
             self.monitoring = MonitoringController(
                 interval_seconds=self.config.monitoring.interval_seconds,
                 offline_after_seconds=self.config.monitoring.offline_after_seconds,
