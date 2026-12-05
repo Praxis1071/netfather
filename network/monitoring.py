@@ -259,7 +259,7 @@ class MonitoringController:
         except (OSError, ValueError) as exc:
             previous = self.snapshot
             network = previous.network if previous else NetworkStatus()
-            devices = previous.devices if previous else ()
+            devices = self._make_snapshot(network).devices
             self._publish(MonitoringSnapshot(
                 captured_at=datetime.now(timezone.utc),
                 network=network,
