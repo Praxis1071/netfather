@@ -1,0 +1,27 @@
+app-id: org.praxis1071.NetFather
+runtime: org.gnome.Platform
+runtime-version: "51"
+sdk: org.gnome.Sdk
+command: netfather
+
+finish-args:
+  # NetFather observes local interfaces and kernel neighbor notifications.
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --env=PYTHONPATH=/app/share/netfather
+
+modules:
+  - name: netfather
+    buildsystem: simple
+    build-commands:
+      - install -d /app/share/netfather
+      - cp -a core gui network netfather.py /app/share/netfather/
+      - install -Dm755 packaging/flatpak/netfather-launcher /app/bin/netfather
+      - install -Dm644 packaging/flatpak/org.praxis1071.NetFather.desktop /app/share/applications/org.praxis1071.NetFather.desktop
+      - install -Dm644 packaging/flatpak/org.praxis1071.NetFather.metainfo.xml /app/share/metainfo/org.praxis1071.NetFather.metainfo.xml
+      - install -Dm644 packaging/flatpak/org.praxis1071.NetFather.svg /app/share/icons/hicolor/scalable/apps/org.praxis1071.NetFather.svg
+    sources:
+      - type: dir
+        path: ../..
