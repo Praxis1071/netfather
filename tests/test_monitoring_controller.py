@@ -43,14 +43,22 @@ def test_controller_exposes_reachable_and_unknown_cache_records():
     assert snapshot.devices[1].status == "unknown"
 
 
-def test_controller_applies_offline_grace_period():
+def test_controller_requires_failed_neighbor_evidence_before_offline():
+    from network.rtnetlink import NUD_FAILED
+
     controller = MonitoringController(offline_after_seconds=45)
     controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+    failed = NeighborInfo(
+        AF_INET, 3, "wlan0", "192.168.1.20", "aa:bb:cc:dd:ee:01",
+        NUD_FAILED, "FAILED", False,
+    )
 
-    controller._age_records(now=54.0)
-    assert next(iter(controller._records.values())).status == "online"
-
+    # A stale/missing cache entry becomes unknown, not falsely offline.
     controller._age_records(now=56.0)
+    assert next(iter(controller._records.values())).status == "unknown"
+
+    controller._apply_neighbor(failed, now=57.0)
+    controller._age_records(now=57.0)
     assert next(iter(controller._records.values())).status == "offline"
 
 
