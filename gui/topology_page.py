@@ -15,7 +15,7 @@ from network.topology import NetworkTopology, TopologyNode, build_topology
 class TopologyPage(Gtk.Box):
     """Show the local gateway as a hub and observed devices around it."""
 
-    def __init__(self, database: Database, tasks: BackgroundTaskRunner) -> None:
+    def __init__(self, database: Database, tasks: BackgroundTaskRunner, on_stop=None) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.set_margin_top(24)
         self.set_margin_bottom(24)
@@ -23,6 +23,8 @@ class TopologyPage(Gtk.Box):
         self.set_margin_end(24)
         self.database = database
         self.tasks = tasks
+        self.on_stop = on_stop
+        self._started = False
         self._busy = False
         self._refresh_source: int | None = None
         self._topology = NetworkTopology()
@@ -38,6 +40,10 @@ class TopologyPage(Gtk.Box):
         self.status.add_css_class("dim-label")
         self.status.set_hexpand(True)
         header.append(self.status)
+        self.stop_button = Gtk.Button(label=tr("Stop monitoring"))
+        self.stop_button.add_css_class("destructive-action")
+        self.stop_button.connect("clicked", lambda _button: self.on_stop() if self.on_stop else None)
+        header.append(self.stop_button)
         self.refresh_button = Gtk.Button(icon_name="view-refresh-symbolic")
         self.refresh_button.set_tooltip_text(tr("Refresh network map"))
         self.refresh_button.connect("clicked", lambda _button: self.refresh())
@@ -75,6 +81,10 @@ class TopologyPage(Gtk.Box):
         self.popover.set_position(Gtk.PositionType.RIGHT)
         self.popover.set_autohide(True)
         self.popover.set_parent(self.map_area)
+    def start(self) -> None:
+        if self._started:
+            return
+        self._started = True
         self.refresh()
         self._refresh_source = GLib.timeout_add_seconds(5, self._periodic_refresh)
 
@@ -87,6 +97,7 @@ class TopologyPage(Gtk.Box):
         return GLib.SOURCE_CONTINUE
 
     def cleanup(self) -> None:
+        self._started = False
         if self._refresh_source is not None:
             GLib.source_remove(self._refresh_source)
             self._refresh_source = None
