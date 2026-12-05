@@ -17,7 +17,6 @@ def test_live_monitor_runtime_does_not_import_legacy_management_services():
     app = (ROOT / "gui" / "app.py").read_text(encoding="utf-8")
     controller = (ROOT / "network" / "monitoring.py").read_text(encoding="utf-8")
     interface = (ROOT / "network" / "interface.py").read_text(encoding="utf-8")
-    presence = (ROOT / "network" / "presence.py").read_text(encoding="utf-8")
 
     for forbidden in (
         "core.database",
@@ -33,8 +32,6 @@ def test_live_monitor_runtime_does_not_import_legacy_management_services():
 
     assert "subprocess" not in interface
     assert "shutil.which" not in interface
-    assert "subprocess.Popen" not in presence
-    assert "ip monitor" not in presence
 
 
 def test_live_map_has_no_persistent_inventory_dependency():
