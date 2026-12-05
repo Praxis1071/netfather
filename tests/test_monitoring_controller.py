@@ -319,3 +319,17 @@ def test_deleted_neighbor_becomes_unknown_not_offline_after_grace():
     controller._age_records(now=60.0)
 
     assert next(iter(controller._records.values())).status == "unknown"
+
+
+def test_controller_ignores_proxy_neighbor_entries():
+    from network.rtnetlink import NTF_PROXY
+
+    proxy = NeighborInfo(
+        AF_INET, 3, "wlan0", "192.168.1.99", "aa:bb:cc:dd:ee:99",
+        NUD_REACHABLE, "REACHABLE", False, flags=NTF_PROXY,
+    )
+    controller = MonitoringController()
+
+    controller._apply_neighbor(proxy, now=10.0)
+
+    assert controller._records == {}
