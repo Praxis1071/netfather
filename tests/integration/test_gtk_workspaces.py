@@ -31,7 +31,6 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
     from gi.repository import Adw, Gio, GLib
-    from core.config import Config
     from core.i18n import set_language
     from gui.state import ApplicationState
     from gui.theme import ThemeController
@@ -74,13 +73,11 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
         GLib.idle_add(lambda: (callback(True, None), GLib.SOURCE_REMOVE)[1])
 
     app.set_live_presence = set_presence
-    config = Config(config_path=tmp_path / "config.toml")
-    config.general.data_dir = str(tmp_path)
     controller = FakeController()
     theme_controller = ThemeController()
     theme_controller.apply(theme)
     window = NetFatherWindow(
-        app, config, controller, state=ApplicationState()
+        app, controller, state=ApplicationState()
     )
     window.set_default_size(width, 760)
     window.present()
