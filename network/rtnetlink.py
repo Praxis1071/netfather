@@ -43,6 +43,7 @@ NUD_PROBE = 0x10
 NUD_FAILED = 0x20
 NUD_NOARP = 0x40
 NUD_PERMANENT = 0x80
+NTF_PROXY = 0x08
 
 # Linux UAPI attribute identifiers.
 IFLA_IFNAME = 3
@@ -120,6 +121,7 @@ class NeighborInfo:
     state: int
     state_name: str
     deleted: bool
+    flags: int = 0
 
     @property
     def confirms_presence(self) -> bool:
@@ -308,7 +310,7 @@ def parse_neighbor(
         return None
     if len(message.payload) < _NDMSG.size:
         raise NetlinkDecodeError("Truncated ndmsg")
-    family, _pad1, _pad2, index, state, _flags, _kind = _NDMSG.unpack_from(message.payload)
+    family, _pad1, _pad2, index, state, flags, _kind = _NDMSG.unpack_from(message.payload)
     if family not in {AF_INET, AF_INET6}:
         return None
     attrs = _attributes(message.payload[_NDMSG.size:])
@@ -326,6 +328,7 @@ def parse_neighbor(
         state=state,
         state_name=_neighbor_state_name(state),
         deleted=message.message_type == RTM_DELNEIGH,
+        flags=flags,
     )
 
 
