@@ -226,7 +226,13 @@ class TopologyPage(Gtk.Box):
             content.set_margin_start(10)
             content.set_margin_end(10)
             glyph = {"online": "●", "offline": "○", "unknown": "?"}.get(node.status, "?")
-            state = Gtk.Label(label=glyph, xalign=0)
+            state_text = {
+                "online": tr("Online"),
+                "offline": tr("Offline"),
+                "unknown": tr("Unknown"),
+            }.get(node.status, tr("Unknown"))
+            state = Gtk.Label(label=f"{glyph} {state_text}", xalign=0)
+            state.set_width_chars(13)
             state.add_css_class(
                 "status-ok" if node.status == "online"
                 else "status-error" if node.status == "offline"
