@@ -59,6 +59,8 @@ class LivePresenceService:
                 self._stopped = True
             raise
         self._schedule_periodic_safety_scan()
+        # Populate the live map immediately; do not wait for the safety interval.
+        self.request_reconcile()
 
     def stop(self) -> None:
         """Stop event sources and wait until no reconciliation can use the DB."""
