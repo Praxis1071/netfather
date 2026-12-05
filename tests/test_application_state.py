@@ -1,11 +1,11 @@
 from gui.state import ApplicationState
 
 
-def test_application_state_contains_live_monitoring_state() -> None:
+def test_application_state_contains_only_local_network_context() -> None:
     state = ApplicationState()
-    assert state.discovery.running is False
-    assert state.discovery.scanned == 0
-    assert state.network.known_devices == 0
+    assert state.network.interface is None
+    assert state.network.local_ip is None
+    assert state.network.gateway is None
 
 
 def test_application_state_notifies_listeners() -> None:
@@ -13,7 +13,7 @@ def test_application_state_notifies_listeners() -> None:
     changes: list[bool] = []
     unsubscribe = state.subscribe(lambda: changes.append(True))
 
-    state.discovery.running = True
+    state.network.interface = "wlan0"
     state.notify_changed()
     unsubscribe()
     state.notify_changed()
