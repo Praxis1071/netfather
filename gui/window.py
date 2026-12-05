@@ -1,146 +1,162 @@
-"""Main GTK4 application window."""
+"""Single-purpose landing and live-monitoring window for NetFather."""
 from __future__ import annotations
 
 import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gtk, GObject, Gio, GLib, Pango
+from gi.repository import Adw, Gtk
 
 from core.config import Config
 from core.database import Database
-from gui.dashboard_page import DashboardPage
-from gui.events_page import EventsPage
-from gui.monitoring_page import MonitoringPage
-from gui.devices_page import DevicesPage
-from gui.discovery_page import DiscoveryPage
-from gui.profiles_page import ProfilesPage
-from gui.rules_page import RulesPage
+from core.i18n import tr
 from gui.state import ApplicationState
 from gui.tasks import BackgroundTaskRunner
 from gui.topology_page import TopologyPage
-from gui.settings_page import SettingsPage
-from core.i18n import tr
 
 
 class NetFatherWindow(Adw.ApplicationWindow):
-    """Root window with a responsive, lightly animated GTK4 workspace."""
+    """A focused two-state flow: landing page and live network map."""
 
-    def __init__(self, app: Gtk.Application, config: Config, database: Database, *, state: ApplicationState, tasks: BackgroundTaskRunner) -> None:
+    def __init__(
+        self,
+        app: Gtk.Application,
+        config: Config,
+        database: Database,
+        *,
+        state: ApplicationState,
+        tasks: BackgroundTaskRunner,
+    ) -> None:
         super().__init__(application=app, title="NetFather")
-        self.set_default_size(1240, 800)
+        self.set_default_size(1120, 760)
         self.set_size_request(360, 480)
-        self._scopes = []
-        header = Adw.HeaderBar()
-        self.sidebar_toggle = Gtk.ToggleButton(icon_name="sidebar-show-symbolic")
-        self.sidebar_toggle.set_active(True)
-        self.sidebar_toggle.set_tooltip_text(tr("Show or hide navigation"))
-        header.pack_start(self.sidebar_toggle)
-        toolbar = Adw.ToolbarView()
-        toolbar.add_top_bar(header)
-        toolbar.set_content(self._build_ui(config, database, state, tasks))
-        self.set_content(toolbar)
-        self.sidebar_toggle.bind_property("active", self.split_view, "show-sidebar", GObject.BindingFlags.BIDIRECTIONAL | GObject.BindingFlags.SYNC_CREATE)
-        breakpoint = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 900sp"))
-        breakpoint.add_setter(self.split_view, "collapsed", True)
-        breakpoint.add_setter(self.split_view, "show-sidebar", False)
-        self.add_breakpoint(breakpoint)
-        action = Gio.SimpleAction.new("workspace", GLib.VariantType.new("s"))
-        action.connect("activate", lambda _action, value: self.workspace.set_visible_child_name(value.get_string()))
-        self.add_action(action)
-        for index, name in enumerate(self.pages, 1):
-            app.set_accels_for_action(Gio.Action.print_detailed_name("win.workspace", GLib.Variant("s", name)),
-                                     [f"<Primary>{index}"])
-        self._adapt_text(self)
+        self.app = app
+        self.state = state
+        self.tasks = tasks
+        self._monitoring = False
+        self._closing = False
+        self._unsubscribe_state = state.subscribe(self._refresh_network_status)
 
-    def _adapt_text(self, widget):
-        if isinstance(widget, Gtk.Label):
-            widget.set_wrap(True)
-            widget.set_max_width_chars(80)
-        if isinstance(widget, Gtk.ComboBox):
-            for cell in widget.get_cells():
-                cell.set_property("ellipsize", Pango.EllipsizeMode.END)
-                cell.set_property("max-width-chars", 22)
-        child = widget.get_first_child()
-        while child is not None:
-            self._adapt_text(child)
-            child = child.get_next_sibling()
+        self.header = Adw.HeaderBar()
+        self.header_title = Gtk.Label(label="NetFather")
+        self.header_title.add_css_class("title")
+        self.header.set_title_widget(self.header_title)
 
-    def _build_ui(self, config: Config, database: Database, state: ApplicationState, tasks: BackgroundTaskRunner) -> Gtk.Widget:
-        root = Adw.OverlaySplitView()
-        self.split_view = root
-        root.add_css_class("page-shell")
-        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        self._sidebar = sidebar
-        sidebar.set_size_request(200, -1)
-        sidebar.add_css_class("navigation-sidebar")
-        brand = Gtk.Label(label="NetFather", xalign=0)
-        brand.add_css_class("sidebar-brand")
-        sidebar.append(brand)
-        navigation = Gtk.ListBox()
-        navigation.set_selection_mode(Gtk.SelectionMode.SINGLE)
-        navigation.add_css_class("navigation-sidebar")
-        navigation.set_vexpand(True)
-        sidebar.append(navigation)
-        content = Gtk.Stack()
-        content.set_transition_type(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT)
-        content.set_transition_duration(180)
-        content.set_hexpand(True)
-        content.set_vexpand(True)
-        def scoped():
-            scope = tasks.scope()
-            self._scopes.append(scope)
-            return scope
-        pages = {
-            "Dashboard": DashboardPage(database, state, scoped()),
-            "Discovery": DiscoveryPage(config, database, state, scoped()),
-            "Devices": DevicesPage(database, state, scoped()),
-            "Network Topology": TopologyPage(database, scoped()),
-            "Profiles": ProfilesPage(database, scoped()),
-            "Rules": RulesPage(database, scoped()),
-            "Monitoring": MonitoringPage(database, scoped()),
-            "Events": EventsPage(database, scoped()),
-            "Settings": SettingsPage(config, self.get_application()),
-        }
-        self._pages = tuple(pages.values())
-        self.pages = pages
-        self.workspace = content
+        self.toolbar = Adw.ToolbarView()
+        self.toolbar.add_top_bar(self.header)
+        self.stack = Gtk.Stack()
+        self.stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self.stack.set_transition_duration(180)
+        self.toolbar.set_content(self.stack)
+        self.set_content(self.toolbar)
+
+        self._build_landing()
+        self.map_page = TopologyPage(database, tasks, on_stop=self._stop_monitoring)
+        self.stack.add_named(self.map_page, "live")
+        self.stack.set_visible_child_name("home")
         self.connect("close-request", self._on_close_request)
-        for name, page in pages.items():
-            scroller = Gtk.ScrolledWindow()
-            scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
-            scroller.set_hexpand(True)
-            scroller.set_vexpand(True)
-            clamp = Adw.Clamp(maximum_size=1100, tightening_threshold=800)
-            clamp.set_child(page)
-            scroller.set_child(clamp)
-            content.add_named(scroller, name)
-            row = Gtk.ListBoxRow()
-            label = Gtk.Label(label=tr(name), xalign=0)
-            row.set_child(label)
-            row.set_name(name)
-            navigation.append(row)
-        def on_selected(_list: Gtk.ListBox, row: Gtk.ListBoxRow | None) -> None:
-            if row is not None:
-                content.set_visible_child_name(row.get_name())
-                if root.get_collapsed():
-                    root.set_show_sidebar(False)
-        navigation.connect("row-selected", on_selected)
-        def sync_navigation(_stack, _property):
-            name = content.get_visible_child_name()
-            if name in pages:
-                navigation.select_row(navigation.get_row_at_index(list(pages).index(name)))
-        content.connect("notify::visible-child-name", sync_navigation)
-        navigation.select_row(navigation.get_row_at_index(0))
-        root.set_sidebar(sidebar)
-        root.set_content(content)
-        return root
+
+    def _build_landing(self) -> None:
+        outer = Gtk.CenterBox()
+        outer.set_hexpand(True)
+        outer.set_vexpand(True)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18)
+        content.set_halign(Gtk.Align.CENTER)
+        content.set_valign(Gtk.Align.CENTER)
+        content.set_margin_start(28)
+        content.set_margin_end(28)
+        content.set_size_request(280, -1)
+
+        brand = Gtk.Label(label="NetFather")
+        brand.add_css_class("title-1")
+        content.append(brand)
+
+        description = Gtk.Label(
+            label=tr("Discover and watch devices on your local network."),
+            wrap=True,
+            justify=Gtk.Justification.CENTER,
+            max_width_chars=48,
+        )
+        description.add_css_class("dim-label")
+        content.append(description)
+
+        self.network_status = Gtk.Label(xalign=0.5, wrap=True, justify=Gtk.Justification.CENTER)
+        self.network_status.add_css_class("caption")
+        self.network_status.add_css_class("dim-label")
+        content.append(self.network_status)
+
+        self.start_button = Gtk.Button(label=tr("Canlı İzle"))
+        self.start_button.add_css_class("suggested-action")
+        self.start_button.add_css_class("pill")
+        self.start_button.set_size_request(220, 56)
+        self.start_button.connect("clicked", self._start_monitoring)
+        content.append(self.start_button)
+
+        self.start_status = Gtk.Label(label="", wrap=True, justify=Gtk.Justification.CENTER)
+        self.start_status.add_css_class("dim-label")
+        content.append(self.start_status)
+
+        clamp = Adw.Clamp(maximum_size=560, tightening_threshold=420)
+        clamp.set_child(content)
+        outer.set_center_widget(clamp)
+        self.stack.add_named(outer, "home")
+        self._refresh_network_status()
+
+    def _refresh_network_status(self) -> None:
+        if not hasattr(self, "network_status"):
+            return
+        interface = self.state.network.interface
+        gateway = self.state.network.gateway
+        if interface or gateway:
+            parts = [tr("Connected")]
+            if interface:
+                parts.append(interface)
+            if gateway:
+                parts.append(gateway)
+            self.network_status.set_text(" · ".join(parts))
+        else:
+            self.network_status.set_text(tr("Network status will be detected when monitoring starts."))
+
+    def _start_monitoring(self, _button: Gtk.Button) -> None:
+        if self._monitoring:
+            return
+        self.start_button.set_sensitive(False)
+        self.start_status.set_text(tr("Starting live monitoring…"))
+        self.app.set_live_presence(True, self._monitoring_started)
+
+    def _monitoring_started(self, success: bool, error: BaseException | None) -> None:
+        if self._closing:
+            return
+        if not success:
+            self.start_button.set_sensitive(True)
+            self.start_status.set_text(tr("Unable to start live monitoring: {error}", error=error))
+            return
+        self._monitoring = True
+        self.start_status.set_text("")
+        self.stack.set_visible_child_name("live")
+        self.map_page.start()
+
+    def _stop_monitoring(self) -> None:
+        if not self._monitoring:
+            return
+        self.map_page.cleanup()
+        self.start_status.set_text(tr("Stopping live monitoring…"))
+        self.app.set_live_presence(False, self._monitoring_stopped)
+
+    def _monitoring_stopped(self, success: bool, error: BaseException | None) -> None:
+        self._monitoring = False
+        self.start_button.set_sensitive(True)
+        self.stack.set_visible_child_name("home")
+        self.start_status.set_text(tr("Monitoring stopped.") if success else tr("Unable to stop monitoring: {error}", error=error))
+        self.header_title.set_label("NetFather")
 
     def _on_close_request(self, _window: Gtk.Window) -> bool:
-        for scope in self._scopes:
-            scope.close()
-        for page in getattr(self, "_pages", ()):
-            cleanup = getattr(page, "cleanup", None)
-            if cleanup is not None:
-                cleanup()
+        self._closing = True
+        if self._unsubscribe_state is not None:
+            self._unsubscribe_state()
+            self._unsubscribe_state = None
+        self.map_page.cleanup()
         return False
+
+    def cleanup(self) -> None:
+        self._on_close_request(self)
