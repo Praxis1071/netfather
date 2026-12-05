@@ -131,6 +131,7 @@ class MonitoringController:
         self._listeners_lock = threading.RLock()
         self._records: dict[str, _DeviceRecord] = {}
         self._context: tuple[str | None, str | None, str | None] | None = None
+        self._active_interface: str | None = None
         self._snapshot: MonitoringSnapshot | None = None
         self._stop = threading.Event()
         self._refresh = threading.Event()
@@ -281,9 +282,16 @@ class MonitoringController:
             # the new one. The first snapshot establishes the initial context.
             self._records.clear()
         self._context = context
+        self._active_interface = network.interface
         now = time.monotonic()
         for neighbor in kernel_snapshot.neighbors:
-            if not neighbor.deleted:
+            if (
+                not neighbor.deleted
+                and (
+                    self._active_interface is None
+                    or neighbor.interface == self._active_interface
+                )
+            ):
                 self._apply_neighbor(neighbor, now)
         self._age_records(now)
         self._publish(self._make_snapshot(network))
@@ -319,6 +327,11 @@ class MonitoringController:
         elif message.message_type in {RTM_NEWNEIGH, RTM_DELNEIGH}:
             neighbor = parse_neighbor(message)
             if neighbor is not None:
+                if (
+                    self._active_interface is not None
+                    and neighbor.interface != self._active_interface
+                ):
+                    return
                 self._apply_neighbor(neighbor, time.monotonic())
                 previous = self.snapshot
                 network = previous.network if previous else NetworkStatus()
