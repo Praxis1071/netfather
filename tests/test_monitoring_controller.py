@@ -303,3 +303,17 @@ def test_neighbor_event_resolves_interface_name_before_filtering():
 
     assert len(controller._records) == 1
     assert next(iter(controller._records.values())).interface == "wlan0"
+
+
+def test_deleted_neighbor_becomes_unknown_not_offline_after_grace():
+    controller = MonitoringController(offline_after_seconds=45)
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+    deleted = NeighborInfo(
+        AF_INET, 3, "wlan0", "192.168.1.20", "aa:bb:cc:dd:ee:01",
+        NUD_REACHABLE, "REACHABLE", True,
+    )
+
+    controller._apply_neighbor(deleted, now=60.0)
+    controller._age_records(now=60.0)
+
+    assert next(iter(controller._records.values())).status == "unknown"
