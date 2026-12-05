@@ -144,6 +144,17 @@ def test_deleted_neighbor_never_confirms_presence():
     assert not neighbor.confirms_presence
 
 
+
+def test_parse_proxy_neighbor_preserves_flag_for_monitor_filtering():
+    from network.rtnetlink import NTF_PROXY
+
+    fixed = struct.pack("=BBHiHBB", AF_INET, 0, 0, 4, NUD_REACHABLE, NTF_PROXY, 0)
+    attrs = _attr(NDA_DST, socket.inet_pton(AF_INET, "192.168.10.99"))
+    neighbor = parse_neighbor(_message(RTM_NEWNEIGH, fixed + attrs), {4: "wlan0"})
+
+    assert neighbor is not None
+    assert neighbor.flags & NTF_PROXY
+
 def test_parse_invalid_family_returns_none():
     fixed = struct.pack("=BBBBI", 99, 24, 0, 0, 4)
     assert parse_address(_message(RTM_NEWADDR, fixed)) is None
