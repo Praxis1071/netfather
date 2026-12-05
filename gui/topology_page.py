@@ -217,7 +217,7 @@ class TopologyPage(Gtk.Box):
         GLib.idle_add(self._refresh_finished, snapshot)
 
     def _refresh_finished(self, snapshot: MonitoringSnapshot) -> bool:
-        if self._cleaned:
+        if self._cleaned or not self._started:
             return GLib.SOURCE_REMOVE
         self._topology = build_topology(snapshot)
         devices = [node for node in self._topology.nodes if node.kind == "device"]
