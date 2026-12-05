@@ -368,8 +368,8 @@ class TopologyPage(Gtk.Box):
         cr.arc(cx, cy, 35, 0, 2 * math.pi)
         cr.fill()
         cr.set_source_rgb(*palette["foreground"])
-        self._draw_text(cr, "ROUTER", cx, cy - 2, 12, centered=True)
-        self._draw_text(cr, "GATEWAY", cx, cy + 14, 9, centered=True)
+        self._draw_text(cr, tr("ROUTER"), cx, cy - 2, 12, centered=True)
+        self._draw_text(cr, tr("GATEWAY"), cx, cy + 14, 9, centered=True)
         self._hit_targets.append((cx, cy, router or TopologyNode("router", tr("Router/Gateway"), "router")))
 
         if not devices:
