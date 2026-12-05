@@ -167,7 +167,7 @@ Tek bir kayıp komşu tablosu olayı cihazı hemen çevrimdışı yapmamalıdır
 
 - GTK4 + Libadwaita ile yerel Linux uygulaması hissi.
 - Sade, modern, ferah ve kolay okunur tasarım.
-- Cihaz listesi ana görsel odak olmalı.
+- Radyal canlı ağ haritası ana görsel odak olmalı; cihaz listesi ikincil ve erişilebilir alternatif olmalı.
 - Gereksiz kartlar, büyük grafikler, karmaşık navigasyon ve dekoratif efektler kullanılmamalı.
 - Açık/koyu sistem teması ve erişilebilirlik desteklenmeli.
 - Dar pencere boyutlarında da ana eylem ve cihaz listesi kullanılabilir kalmalı.
@@ -204,6 +204,8 @@ Kurallar:
 - Kernel neighbor değişiklikleri mümkün olduğunca gerçek zamanlı izlenir.
 - NetworkManager bağlantı/arayıüz değişiklikleri takip edilir.
 - Hafif periyodik doğrulama, kaçırılan olayları uzlaştırmak için kullanılır.
+- Flatpak sandbox içinde host `ip`/`nmap`/`pkexec` komutlarının varlığı varsayılmamalıdır. Tercih edilen uygulama içi rtnetlink çözümü araştırılmalı ve doğrulanmalıdır.
+- Raw socket/capability isteyen ARP taraması zorunlu bağımlılık olamaz; pasif gözlem çalışmaya devam etmelidir.
 - Aynı cihaz için tekrarlanan olaylar birleştirilir.
 - Kısa süreli Wi-Fi kopmaları ve neighbor-cache yaşlanması yanlış çevrimdışı durumuna yol açmamalıdır.
 - Arayüz veya ağ değişirse eski ağın cihazları yeni ağın cihazları gibi gösterilmemelidir.
@@ -264,7 +266,12 @@ Minimal Local Device Store (only if needed)
 - [ ] Her gereksiz modül için kaldırma sırasını ve etkilediği testleri çıkar.
 - [ ] Mevcut cihaz keşif/presence davranışının korunması gereken parçalarını işaretle.
 - [ ] Kod silmeden önce ilgili dosyaların yedeğini al.
-- [ ] README, dokümantasyon ve paket metadata'sında eski ürün tanımlarını tespit et.
+- [x] README, dokümantasyon ve paket metadata'sında eski ürün tanımlarını tespit et.
+- [ ] Flatpak manifest, desktop entry, AppStream metainfo ve uygulama simgesi oluştur.
+- [ ] Flatpak runtime içinde GTK/PyGObject ve Python bağımlılıklarını tekrarlanabilir biçimde paketle.
+- [ ] Minimum sandbox izinlerini belirle; `--share=network` dışında geniş host erişimi verme.
+- [ ] `ip`/`nmap`/`pkexec`/raw socket varsayımlarını koddan kaldır veya desteklenmeyen isteğe bağlı yollar olarak ayır.
+- [ ] Flatpak içinden rtnetlink/neighbor event erişimini gerçek sandbox testinde doğrula.
 
 **Çıkış ölçütü:** Yeni ürünün çalışması için gereken en küçük modül kümesi ve güvenli sadeleştirme sırası belgelenmiş olmalı.
 
@@ -300,6 +307,10 @@ Minimal Local Device Store (only if needed)
 - [ ] IP, MAC (varsa), hostname, adres ailesi, üretici kanıtı, arayüz, durum ve son görülmeyi göster.
 - [ ] Bilinmeyen verileri tahmin etme; açıkça bilinmiyor olarak göster.
 - [ ] Yeni cihaz/çevrimdışı/yeniden çevrimiçi güncellemelerini listeye yansıt.
+- [ ] Gerçek durum değişiminde kısa, yumuşak ve performanslı animasyon uygula.
+- [ ] Gateway merkezinde düşük yoğunluklu canlılık vurgusu; cihaz düğümlerinde durum geçiş animasyonu uygula.
+- [ ] Azaltılmış hareket tercihinde animasyonları devre dışı bırak veya sadeleştir.
+- [ ] Animasyonların düşük cihaz yüküyle çalıştığını doğrula.
 - [ ] Tümü/Çevrimiçi/Çevrimdışı filtrelerini ekle.
 - [ ] İzlemeyi durdur eylemini ekle.
 - [ ] Ağ yok, keşif başarısız, izin yok ve veri yok durumlarını tasarla.
@@ -345,11 +356,14 @@ Minimal Local Device Store (only if needed)
 
 **Çıkış ölçütü:** Canlı izleme uzun süre açık kalabilmeli, ağ değişikliklerini doğru ele almalı ve kaynak tüketimi düşük olmalıdır.
 
-### Aşama 5 — Sürümleme ve dağıtım
+### Aşama 5 — Flatpak sürümleme ve dağıtım
 
 - [ ] Uygulama adını/açıklamasını ve sürüm metadata'sını yeni amaca göre düzenle.
 - [ ] Kurulum bağımlılıklarını yalnızca gerekli paketlere indir.
+- [ ] Flatpak manifestini ve GNOME runtime hedefini sabitle.
 - [ ] Flatpak/dağıtım paketlerinin izinlerini en aza indir.
+- [ ] Flatpak sandbox içinde Wi-Fi/Ethernet, IPv4/IPv6 ve ağ değişimi senaryolarını doğrula.
+- [ ] Flatpak build, install, run ve uninstall akışını CI'da doğrula.
 - [ ] Temiz kurulum ve kaldırma testlerini yap.
 - [ ] Kullanıcı dokümantasyonunu tek akışa göre yaz.
 - [ ] Son GUI ve gerçek ağ testi onaylanmadan sürüm yayımlama.
@@ -405,5 +419,6 @@ Bu özellikler gelecekte yeniden eklenmeyecek varsayımıyla mimari sadeleştiri
 ## 8. İlerleme kaydı
 
 - **2026-12-05:** Ürün kapsamı canlı yerel ağ izleme ile sınırlandırıldı. Eski ağ yönetimi ve ebeveyn kontrolü vizyonu iptal edildi. Bu belge yeni tek yol haritası olarak kabul edildi.
-- **Şu anki durum:** Yalnızca yol haritası güncellendi. Kod sadeleştirmesi ve yeni tek ekranlı arayüz henüz uygulanmadı.
-- **İlk sonraki iş:** Aşama 0 kapsamında mevcut kodun canlı izleme bağımlılık haritasını çıkarmak; ardından yedek alarak kontrollü sadeleştirme ve yeni akışa geçmek.
+- **2026-12-05:** Ürün tanımı Flatpak dağıtımı hedefiyle yeniden netleştirildi. README eski ağ yönetimi/ebeveyn kontrolü iddialarından arındırıldı. Flatpak sandbox uyumluluğu ve animasyon kalitesi zorunlu ürün gereksinimi oldu.
+- **Şu anki durum:** Tek eylemli açılış akışı ve gateway merkezli radyal harita başlangıcı mevcut. Son ilgili CI çalışması başarılı; Flatpak paketleme, gerçek sandbox keşfi, kod sadeleştirmesi ve gerçek masaüstü görsel testi henüz tamamlanmadı.
+- **İlk sonraki iş:** Bağımlılık/import haritasını çıkar; Flatpak'ta çalışmayacak host komutu, raw socket ve eski yönetim özelliklerini ayır; ardından yalnızca doğrulanmış gereksiz kodu kaldır.
