@@ -144,6 +144,8 @@ def test_controller_start_stop_owns_event_socket_and_publishes_snapshot():
 
     assert closed.is_set()
     assert not controller.running
+    assert controller.snapshot is None
+    assert controller._records == {}
 
 
 def test_deletion_hint_does_not_create_a_phantom_device():
