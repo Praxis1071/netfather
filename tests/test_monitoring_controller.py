@@ -5,6 +5,9 @@ from network.interface import NetworkStatus
 from network.monitoring import MonitoringController
 from network.rtnetlink import (
     AF_INET,
+    AddressInfo,
+    LinkInfo,
+    RouteInfo,
     NUD_REACHABLE,
     NUD_STALE,
     NeighborInfo,
@@ -167,3 +170,37 @@ def test_failed_neighbor_updates_existing_state_without_resetting_grace():
     assert record.state == "FAILED"
     assert record.status == "online"
     assert record.last_seen_monotonic == 10.0
+
+
+def test_reconcile_only_tracks_neighbors_on_selected_default_route_interface():
+    snapshot = NetlinkSnapshot(
+        links=(
+            LinkInfo(2, "wlan0", 1, 1, True),
+            LinkInfo(3, "eth0", 1, 1, True),
+        ),
+        addresses=(
+            AddressInfo(AF_INET, 2, "wlan0", "192.168.1.10", 24, 0),
+            AddressInfo(AF_INET, 3, "eth0", "10.0.0.10", 24, 0),
+        ),
+        routes=(
+            RouteInfo(AF_INET, 2, "wlan0", "0.0.0.0/0", "192.168.1.1", None, 0, 254, 10, True),
+            RouteInfo(AF_INET, 3, "eth0", "0.0.0.0/0", "10.0.0.1", None, 0, 254, 100, True),
+        ),
+        neighbors=(
+            NeighborInfo(AF_INET, 2, "wlan0", "192.168.1.20", "aa:bb:cc:dd:ee:20",
+                         NUD_REACHABLE, "REACHABLE", False),
+            NeighborInfo(AF_INET, 3, "eth0", "10.0.0.20", "aa:bb:cc:dd:ee:30",
+                         NUD_REACHABLE, "REACHABLE", False),
+        ),
+    )
+
+    class FakeClient:
+        def get_snapshot(self):
+            return snapshot
+
+    controller = MonitoringController(client_factory=FakeClient)
+    controller._reconcile()
+
+    assert controller.snapshot.network.interface == "wlan0"
+    assert len(controller.snapshot.devices) == 1
+    assert controller.snapshot.devices[0].ip == "192.168.1.20"
