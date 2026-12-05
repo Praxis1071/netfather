@@ -1,11 +1,11 @@
 from gui.state import ApplicationState
 
 
-def test_application_state_contains_discovery_state() -> None:
+def test_application_state_contains_live_monitoring_state() -> None:
     state = ApplicationState()
-    assert state.discovery.mode == "hybrid"
     assert state.discovery.running is False
-    assert state.discovery.identities == ()
+    assert state.discovery.scanned == 0
+    assert state.network.known_devices == 0
 
 
 def test_application_state_notifies_listeners() -> None:
