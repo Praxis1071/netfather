@@ -45,22 +45,46 @@ class NetFatherApplication(Adw.Application):
             self.theme = ThemeController()
         self.theme.apply(self.config.ui.theme)
 
-    def set_live_presence(self, enabled: bool) -> None:
+    def set_live_presence(self, enabled: bool, on_complete=None) -> None:
+        """Start or stop local presence monitoring without blocking GTK."""
         self._presence_request += 1
         request = self._presence_request
+        if enabled:
+            if self.network_manager is not None:
+                self.network_manager.start()
+        elif self.network_manager is not None:
+            self.network_manager.stop()
+
         def work():
             with self._presence_control_lock:
                 if self._shutdown_complete or request != self._presence_request:
-                    return
+                    return False
                 if enabled:
                     self.live_presence.start()
                 else:
                     self.live_presence.stop()
+                return True
+
+        def succeeded(active):
+            if self._shutdown_complete or request != self._presence_request:
+                return
+            self.state.discovery.running = bool(active and enabled)
+            self.state.network.scanning = self.state.discovery.running
+            self.state.network.status_message = tr("Live monitoring is active.") if enabled else tr("Monitoring stopped.")
+            self.state.notify_changed()
+            if on_complete is not None:
+                on_complete(True, None)
+
         def failed(error):
-            if not self._shutdown_complete:
-                self.state.network.status_message = tr("Operation failed: {error}", error=error)
+            if not self._shutdown_complete and request == self._presence_request:
+                self.state.discovery.running = False
+                self.state.network.scanning = False
+                self.state.network.status_message = tr("Unable to start live monitoring: {error}", error=error)
                 self.state.notify_changed()
-        self.tasks.submit(work, lambda _: None, failed)
+                if on_complete is not None:
+                    on_complete(False, error)
+
+        self.tasks.submit(work, succeeded, failed)
 
     def _on_live_reconciled(self, snapshot: object) -> None:
         def apply_state() -> bool:
@@ -96,10 +120,8 @@ class NetFatherApplication(Adw.Application):
                 offline_after_seconds=self.config.discovery.offline_after_seconds,
                 on_reconciled=self._on_live_reconciled,
             )
-            if self.config.discovery.live_presence_enabled:
-                self.live_presence.start()
+            # Monitoring is deliberately user-initiated from the landing screen.
             self.network_manager = NetworkManagerObserver(self.live_presence.request_reconcile)
-            self.network_manager.start()
 
         self._load_css()
         window = self.props.active_window
