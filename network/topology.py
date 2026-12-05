@@ -13,7 +13,6 @@ class TopologyNode:
     kind: str
     ip: str | None = None
     online: bool = True
-    allowed: bool = True
     detail: str = ""
     evidence: str = "unknown"
     mac: str | None = None
