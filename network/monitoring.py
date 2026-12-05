@@ -1,6 +1,7 @@
 """GTK-independent live local-network monitoring controller."""
 from __future__ import annotations
 
+import ipaddress
 import threading
 import time
 from dataclasses import dataclass, field
@@ -242,7 +243,15 @@ class MonitoringController:
                 record.status = "offline"
 
     def _context_for(self, network: NetworkStatus) -> tuple[str | None, str | None, str | None]:
-        return (network.interface, network.local_ip, network.gateway)
+        subnet = None
+        if network.local_ip and network.prefix_length is not None:
+            try:
+                subnet = str(ipaddress.ip_interface(
+                    f"{network.local_ip}/{network.prefix_length}"
+                ).network)
+            except ValueError:
+                subnet = network.local_ip
+        return (network.interface, subnet, network.gateway)
 
     def _reconcile(self) -> None:
         try:
