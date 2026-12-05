@@ -1,6 +1,6 @@
 # Flatpak Readiness
 
-<badge>Not ready — sandbox verification pending</badge>
+**Status: not ready — sandbox verification pending.**
 
 The runtime has been reduced to GTK4/Libadwaita plus the Python standard library for rtnetlink and monitoring state. The remaining work is packaging and proof inside a real Flatpak sandbox.
 
