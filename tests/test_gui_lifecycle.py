@@ -23,6 +23,8 @@ def test_live_map_respects_system_theme_and_reduced_motion():
     source = (ROOT / "gui" / "topology_page.py").read_text(encoding="utf-8")
     assert "Adw.StyleManager.get_default()" in source
     assert "notify::dark" in source
+    assert "notify::high-contrast" in source
+    assert "get_high_contrast()" in source
     assert "gtk-enable-animations" in source
     assert "GLib.timeout_add(80, self._animate_gateway)" in source
     assert "self._animation_source = None" in source
