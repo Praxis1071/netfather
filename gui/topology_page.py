@@ -25,8 +25,6 @@ class TopologyPage(Gtk.Box):
         self.on_stop = on_stop
         self._started = False
         self._cleaned = False
-        self._busy = False
-        self._refresh_source: int | None = None
         self._animation_source: int | None = None
         self._phase = 0.0
         self._style_manager = Adw.StyleManager.get_default()
