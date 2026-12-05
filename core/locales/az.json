@@ -41,5 +41,6 @@
   "{v0} devices observed": "{v0} cihaz müşahidə edildi",
   "Device {v0}": "Cihaz {v0}",
   "ROUTER": "MARŞRUTLAYICI",
-  "GATEWAY": "ŞLÜZ"
+  "GATEWAY": "ŞLÜZ",
+  "Unknown device": "Naməlum cihaz"
 }
