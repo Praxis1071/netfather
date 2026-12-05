@@ -13,7 +13,7 @@ from network.rtnetlink import (
     RtnetlinkClient,
 )
 
-log = get_logger("network.interface")
+log = get_logger("netfather.network.interface")
 
 
 @dataclass
@@ -51,55 +51,62 @@ def _usable_address(value: str, family: int) -> bool:
 
 
 def _network_status_from_snapshot(snapshot: NetlinkSnapshot) -> NetworkStatus:
+    """Prefer the lowest-metric IPv4 route, falling back to IPv6-only networks."""
     links = {link.interface_index: link for link in snapshot.links if link.is_up}
-    routes = sorted(
-        (
-            route for route in snapshot.default_routes
-            if route.family == AF_INET
-            and route.interface_index in links
-        ),
-        key=lambda route: (route.metric, route.interface_index or 0),
-    )
-    for route in routes:
-        candidates = [
-            address for address in snapshot.addresses
-            if address.family == AF_INET
-            and address.interface_index == route.interface_index
-            and _usable_address(address.address, AF_INET)
-        ]
-        selected = next(
-            (address for address in candidates if address.address == route.preferred_source),
-            candidates[0] if candidates else None,
+    for family in (AF_INET, AF_INET6):
+        routes = sorted(
+            (
+                route for route in snapshot.default_routes
+                if route.family == family
+                and route.interface_index in links
+            ),
+            key=lambda route: (route.metric, route.interface_index or 0),
         )
-        if selected is None:
-            continue
-        network = ipaddress.ip_interface(f"{selected.address}/{selected.prefix_length}")
-        return NetworkStatus(
-            interface=route.interface or links[route.interface_index].name,
-            local_ip=selected.address,
-            gateway=route.gateway,
-            netmask=str(network.network.netmask),
-            prefix_length=selected.prefix_length,
-        )
+        for route in routes:
+            candidates = [
+                address for address in snapshot.addresses
+                if address.family == family
+                and address.interface_index == route.interface_index
+                and _usable_address(address.address, family)
+            ]
+            selected = next(
+                (address for address in candidates if address.address == route.preferred_source),
+                candidates[0] if candidates else None,
+            )
+            if selected is None:
+                continue
+            network = ipaddress.ip_interface(
+                f"{selected.address}/{selected.prefix_length}"
+            )
+            return NetworkStatus(
+                interface=route.interface or links[route.interface_index].name,
+                local_ip=selected.address,
+                gateway=route.gateway,
+                netmask=str(network.network.netmask),
+                prefix_length=selected.prefix_length,
+            )
 
     # A configured interface can still be useful when no default route exists.
-    for address in snapshot.addresses:
-        if address.family != AF_INET or address.interface_index not in links:
-            continue
-        if not _usable_address(address.address, AF_INET):
-            continue
-        network = ipaddress.ip_interface(f"{address.address}/{address.prefix_length}")
-        return NetworkStatus(
-            interface=address.interface or links[address.interface_index].name,
-            local_ip=address.address,
-            netmask=str(network.network.netmask),
-            prefix_length=address.prefix_length,
-        )
+    for family in (AF_INET, AF_INET6):
+        for address in snapshot.addresses:
+            if address.family != family or address.interface_index not in links:
+                continue
+            if not _usable_address(address.address, family):
+                continue
+            network = ipaddress.ip_interface(
+                f"{address.address}/{address.prefix_length}"
+            )
+            return NetworkStatus(
+                interface=address.interface or links[address.interface_index].name,
+                local_ip=address.address,
+                netmask=str(network.network.netmask),
+                prefix_length=address.prefix_length,
+            )
     return NetworkStatus()
 
 
 def get_network_status() -> NetworkStatus:
-    """Return the best active IPv4 interface/address/default gateway."""
+    """Return the best active local interface/address/default gateway."""
     snapshot = _read_snapshot()
     return _network_status_from_snapshot(snapshot) if snapshot is not None else NetworkStatus()
 
@@ -109,11 +116,14 @@ def get_local_ipv6_addresses() -> set[str]:
     snapshot = _read_snapshot()
     if snapshot is None:
         return set()
+    active_indices = {
+        link.interface_index for link in snapshot.links if link.is_up
+    }
     return {
         address.address
         for address in snapshot.addresses
         if address.family == AF_INET6
-        and address.interface_index in {link.interface_index for link in snapshot.links if link.is_up}
+        and address.interface_index in active_indices
         and _usable_address(address.address, AF_INET6)
     }
 
