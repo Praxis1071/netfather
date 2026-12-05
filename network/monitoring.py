@@ -132,6 +132,7 @@ class MonitoringController:
         self._records: dict[str, _DeviceRecord] = {}
         self._context: tuple[str | None, str | None, str | None] | None = None
         self._active_interface: str | None = None
+        self._interface_names: dict[int, str] = {}
         self._snapshot: MonitoringSnapshot | None = None
         self._stop = threading.Event()
         self._refresh = threading.Event()
@@ -283,6 +284,11 @@ class MonitoringController:
             self._records.clear()
         self._context = context
         self._active_interface = network.interface
+        self._interface_names = {
+            link.interface_index: link.name
+            for link in kernel_snapshot.links
+            if link.name
+        }
         now = time.monotonic()
         for neighbor in kernel_snapshot.neighbors:
             if (
@@ -325,7 +331,7 @@ class MonitoringController:
         if message.message_type == NLMSG_OVERRUN:
             self._refresh.set()
         elif message.message_type in {RTM_NEWNEIGH, RTM_DELNEIGH}:
-            neighbor = parse_neighbor(message)
+            neighbor = parse_neighbor(message, self._interface_names)
             if neighbor is not None:
                 if (
                     self._active_interface is not None
