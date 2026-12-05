@@ -70,13 +70,16 @@ Runtime bağımlılıkları yalnızca PyGObject ile sınırlandırılmıştır. 
 - Güncel CI matrisinin tamamının başarılı olduğunun doğrulanması.
 - CachyOS/Arch üzerinde gerçek Ethernet ve Wi-Fi testi.
 - IPv4/IPv6 olayları, DHCP değişimi, Wi-Fi roaming ve uzun süreli izleme testi.
-- Yeni cihaz/durum geçiş animasyonları, klavye erişilebilirliği ve yoğun cihaz yerleşimi.
-- Gerçek CachyOS/Arch Ethernet/Wi-Fi testi ve uzun süreli izleme.
+- Yeni cihaz/durum geçiş animasyonları ve harita düğümleri için doğrudan klavye etkileşimi.
 - GNOME 51 Flatpak manifesti, desktop entry, AppStream metainfo ve SVG ikon eklendi; sandbox CI sonucu ve gerçek masaüstü doğrulaması bekleniyor.
 
 Flatpak paketi henüz hazır değildir. Host üzerinde çalışan rtnetlink kodu, Flatpak sandbox içinde de çalıştığının kanıtı değildir.
 
 ## Geliştirme ortamı
+
+Arch Linux / CachyOS:
+
+    sudo pacman -S --needed python python-gobject gtk4 libadwaita python-cairo
 
 Debian/Ubuntu tabanlı sistemlerde GTK/PyGObject bağımlılıkları:
 
