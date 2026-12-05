@@ -18,41 +18,64 @@ from network.discovery import (
 )
 
 
-@pytest.mark.parametrize("failure", ["missing", "timeout", "oserror", "exit"])
+@pytest.mark.parametrize("failure", ["timeout", "oserror", "decode"])
 def test_passive_source_failure_is_not_a_successful_empty_scan(monkeypatch, failure):
-    monkeypatch.setattr("network.discovery.shutil.which", lambda _: None if failure == "missing" else "/usr/bin/ip")
+    class BrokenClient:
+        def __init__(self, *args, **kwargs):
+            if failure == "timeout":
+                raise TimeoutError("rtnetlink timed out")
 
-    def run(*args, **kwargs):
-        if failure == "timeout":
-            raise subprocess.TimeoutExpired(args[0], 5)
-        if failure == "oserror":
-            raise OSError("ip unavailable")
-        return SimpleNamespace(returncode=1, stdout="")
+        def get_snapshot(self):
+            if failure == "decode":
+                from network.rtnetlink import NetlinkDecodeError
+                raise NetlinkDecodeError("malformed kernel response")
+            raise OSError("rtnetlink unavailable")
 
-    monkeypatch.setattr("network.discovery.subprocess.run", run)
+    monkeypatch.setattr("network.discovery.RtnetlinkClient", BrokenClient)
     report = scan_network_report(mode="passive")
     assert report.hosts == ()
     assert report.complete is False
     assert report.warnings
 
 
-def test_successful_empty_neighbor_tables_are_complete(monkeypatch):
-    calls = []
-    monkeypatch.setattr("network.discovery.shutil.which", lambda _: "/usr/bin/ip")
-    monkeypatch.setattr("network.discovery._run_process", lambda args, _: calls.append(args) or "")
+def test_successful_empty_neighbor_snapshot_is_complete(monkeypatch):
+    from network.rtnetlink import NetlinkSnapshot
+
+    class EmptyClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def get_snapshot(self):
+            return NetlinkSnapshot()
+
+    monkeypatch.setattr("network.discovery.RtnetlinkClient", EmptyClient)
     report = scan_network_report(mode="passive")
     assert report.complete is True
     assert report.hosts == ()
     assert report.warnings == ()
-    assert len(calls) == 2
-    assert "-6" in calls[1]
 
 
-def test_one_failed_neighbor_family_does_not_report_a_complete_scan(monkeypatch):
-    monkeypatch.setattr("network.discovery.shutil.which", lambda _: "/usr/bin/ip")
-    monkeypatch.setattr("network.discovery._run_process", lambda args, _: None if "-6" in args else "")
-    with pytest.raises(DiscoveryError):
-        _scan_linux(5)
+def test_passive_snapshot_keeps_macless_and_cache_only_observations(monkeypatch):
+    from network.rtnetlink import AF_INET, NUD_REACHABLE, NUD_STALE, NeighborInfo, NetlinkSnapshot
+
+    class SnapshotClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def get_snapshot(self):
+            return NetlinkSnapshot(neighbors=(
+                NeighborInfo(AF_INET, 2, "eth0", "192.168.1.20", None,
+                             NUD_REACHABLE, "REACHABLE", False),
+                NeighborInfo(AF_INET, 2, "eth0", "192.168.1.21", "aa:bb:cc:dd:ee:21",
+                             NUD_STALE, "STALE", False),
+            ))
+
+    monkeypatch.setattr("network.discovery.RtnetlinkClient", SnapshotClient)
+    hosts = _scan_linux(5)
+    assert {host.ip for host in hosts} == {"192.168.1.20", "192.168.1.21"}
+    assert hosts[0].mac is None
+    assert hosts[0].presence_confirmed
+    assert not hosts[1].presence_confirmed
 
 
 @pytest.mark.parametrize("failed_source", ["passive", "active"])
