@@ -63,3 +63,44 @@ def test_local_ipv4_addresses_are_derived_from_rtnetlink(monkeypatch) -> None:
 
     monkeypatch.setattr(interface, "RtnetlinkClient", FakeClient)
     assert get_local_ipv4_addresses() == {"192.168.1.5"}
+
+
+def test_network_status_falls_back_to_ipv6_only_default_route():
+    snapshot = NetlinkSnapshot(
+        links=(LinkInfo(4, "wlan0", 1, 1, True),),
+        addresses=(
+            AddressInfo(AF_INET6, 4, "wlan0", "2001:db8:1::20", 64, 0),
+        ),
+        routes=(
+            RouteInfo(
+                AF_INET6, 4, "wlan0", "::/0", "fe80::1",
+                "2001:db8:1::20", 0, 254, 100, True,
+            ),
+        ),
+    )
+
+    status = _network_status_from_snapshot(snapshot)
+
+    assert status.interface == "wlan0"
+    assert status.local_ip == "2001:db8:1::20"
+    assert status.gateway == "fe80::1"
+    assert status.prefix_length == 64
+
+
+def test_ipv4_default_route_is_preferred_when_dual_stack_is_available():
+    snapshot = NetlinkSnapshot(
+        links=(LinkInfo(2, "eth0", 1, 1, True),),
+        addresses=(
+            AddressInfo(AF_INET6, 2, "eth0", "2001:db8::2", 64, 0),
+            AddressInfo(AF_INET, 2, "eth0", "192.0.2.2", 24, 0),
+        ),
+        routes=(
+            RouteInfo(AF_INET6, 2, "eth0", "::/0", "fe80::1", None, 0, 254, 10, True),
+            RouteInfo(AF_INET, 2, "eth0", "0.0.0.0/0", "192.0.2.1", None, 0, 254, 50, True),
+        ),
+    )
+
+    status = _network_status_from_snapshot(snapshot)
+
+    assert status.local_ip == "192.0.2.2"
+    assert status.gateway == "192.0.2.1"
