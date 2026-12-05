@@ -14,7 +14,7 @@ NetFather's live presence implementation is now an in-process Linux rtnetlink mo
 - NUD REACHABLE refreshes positive presence.
 - STALE, DELAY, PROBE, PERMANENT, NOARP and NONE are cache evidence, not fresh reachability.
 - FAILED, INCOMPLETE and deletion events trigger reconciliation but do not immediately prove a device is offline.
-- A previously confirmed device remains online during the configured grace period, then becomes offline.
+- A previously confirmed device remains online during the grace period; after that it becomes unknown unless an explicit NUD FAILED state supports offline.
 - A device with cache-only evidence and no positive observation remains unknown.
 - Failed snapshots preserve the last state.
 - A local network-context change clears observations from the previous network; DHCP changes inside the same subnet retain them.
