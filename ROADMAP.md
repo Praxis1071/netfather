@@ -103,8 +103,8 @@ Runtime paket bağımlılığı PyGObject ile sınırlandırıldı. Ağ iletişi
 - [x] Controller subscription cleanup.
 - [ ] Yeni cihaz için kısa ve ölçülü giriş animasyonu.
 - [ ] Gerçek durum değişiminde kısa geçiş animasyonu.
-- [ ] Gateway canlılık halkası; düşük CPU kullanımı.
-- [ ] GTK reduced-motion tercihi.
+- [x] Gateway canlılık halkası; düşük CPU kullanımı (80 ms düşük maliyetli pulse).
+- [x] GTK reduced-motion tercihi (`gtk-enable-animations`) izleniyor.
 - [ ] Klavye ile harita düğümü seçimi ve erişilebilir adlar.
 - [ ] 360 px dar pencere ve büyük cihaz sayısı için yerleşim iyileştirmesi.
 - [ ] Harita/listede sıralama ve filtrelerin kullanıcı deneyimini gerçekten iyileştirip iyileştirmediğine karar ver.
@@ -122,11 +122,11 @@ Runtime paket bağımlılığı PyGObject ile sınırlandırıldı. Ağ iletişi
 
 ### Aşama E — Flatpak
 
-- [ ] GNOME Platform/SDK sürümünü seç ve sabitle.
-- [ ] Flatpak manifesti oluştur.
-- [ ] Desktop entry, AppStream metainfo ve uygulama simgesi ekle.
+- [x] GNOME Platform/SDK sürümünü 51 olarak seç ve sabitle.
+- [x] GNOME 51 Flatpak manifestini oluştur.
+- [x] Desktop entry, AppStream metainfo ve SVG uygulama simgesi ekle.
 - [ ] Runtime Python/GTK bağımlılıklarını tekrarlanabilir biçimde paketle.
-- [ ] Başlangıç izinlerini minimumda tut: display/IPC ve gerekli ağ paylaşımı.
+- [x] Başlangıç izinlerini minimumda tut: display/IPC ve gerekli ağ paylaşımı.
 - [ ] NETLINK_ROUTE dump ve multicast erişimini sandbox içinde doğrula.
 - [ ] Sandbox'ta Ethernet/Wi-Fi ve IPv4/IPv6 testleri.
 - [ ] Flatpak build/install/run/uninstall CI adımı.
@@ -165,7 +165,7 @@ Her aşamada:
 5. Gerçek ağ veya GTK davranışı gerekiyorsa host testi olmadan başarı iddia etme.
 6. Dokümantasyonu kodla aynı commit serisinde güncel tut.
 
-## 7. İlerleme kaydı
+## 7. İlerleme kaydı\n\n- **2026-12-05 devam:** IPv6-only ağlarda aktif arayüz/yerel adres/default gateway seçimi eklendi; dual-stack ağlarda IPv4 önceliği korundu ve iki regresyon testi yazıldı. Canlı harita sistem açık/koyu temasına uyumlu hale getirildi; gateway halo animasyonu yalnızca izleme açıkken çalışıyor ve GTK animasyon tercihi kapatıldığında duruyor. GNOME 51 Flatpak manifesti, minimum izin tanımı, launcher, desktop entry, AppStream metainfo ve SVG simge eklendi. Flatpak build ve sandbox içinde GTK/rtnetlink smoke testi CI'a eklendi; gerçek sandbox sonucu bekleniyor.\n
 
 **2026-12-05**
 - Ürün kapsamı canlı yerel ağ izlemeye sabitlendi.
