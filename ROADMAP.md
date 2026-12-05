@@ -66,7 +66,7 @@ Runtime paket bağımlılığı PyGObject ile sınırlandırıldı. Ağ iletişi
 - [x] Runtime paket bağımlılıklarını PyGObject'e indir.
 - [x] Eski ayar dosyalarındaki izleme aralığı ve offline grace değerleri için config migration ekle.
 - [x] Eski PyInstaller release akışını kaldır.
-- [ ] Eski çeviri dosyalarındaki kullanılmayan anahtarları temizle.
+- [x] Eski çeviri dosyalarındaki kullanılmayan anahtarları temizle; yalnızca canlı izleme UI anahtarları bırakıldı.
 - [ ] Tarihsel dokümanları ve backup klasörlerini son kez gözden geçir.
 
 ### Aşama B — Rtnetlink ve canlı izleme motoru
@@ -105,7 +105,7 @@ Runtime paket bağımlılığı PyGObject ile sınırlandırıldı. Ağ iletişi
 - [ ] Gerçek durum değişiminde kısa geçiş animasyonu.
 - [x] Gateway canlılık halkası; düşük CPU kullanımı (80 ms düşük maliyetli pulse).
 - [x] GTK reduced-motion tercihi (`gtk-enable-animations`) izleniyor.
-- [ ] Klavye ile harita düğümü seçimi ve erişilebilir adlar.
+- [x] Erişilebilir cihaz listesinde klavye ile seçim ve açık durum metinleri; harita düğümlerinin doğrudan klavye etkileşimi sonraki iyileştirme.
 - [ ] 360 px dar pencere ve büyük cihaz sayısı için yerleşim iyileştirmesi.
 - [ ] Harita/listede sıralama ve filtrelerin kullanıcı deneyimini gerçekten iyileştirip iyileştirmediğine karar ver.
 - [ ] Açık/koyu/yüksek kontrast ve farklı ölçeklerde gerçek masaüstü QA.
@@ -129,7 +129,7 @@ Runtime paket bağımlılığı PyGObject ile sınırlandırıldı. Ağ iletişi
 - [x] Başlangıç izinlerini minimumda tut: display/IPC ve gerekli ağ paylaşımı.
 - [ ] NETLINK_ROUTE dump ve multicast erişimini sandbox içinde doğrula.
 - [ ] Sandbox'ta Ethernet/Wi-Fi ve IPv4/IPv6 testleri.
-- [ ] Flatpak build/install/run/uninstall CI adımı.
+- [ ] Flatpak build/install/run/uninstall CI adımı (build/install/run smoke testleri eklendi; CI doğrulaması bekleniyor).
 - [ ] Gerçek masaüstünde temiz kurulum ve güncelleme testi.
 - [ ] Bütün kabul ölçütleri geçmeden Flatpak hazır veya yayınlandı deme.
 
