@@ -41,5 +41,6 @@
   "{v0} devices observed": "{v0} cihaz gözlemlendi",
   "Device {v0}": "Cihaz {v0}",
   "ROUTER": "YÖNLENDİRİCİ",
-  "GATEWAY": "AĞ GEÇİDİ"
+  "GATEWAY": "AĞ GEÇİDİ",
+  "Unknown device": "Bilinmeyen cihaz"
 }
