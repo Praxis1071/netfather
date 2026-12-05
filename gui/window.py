@@ -139,7 +139,7 @@ class NetFatherWindow(Adw.ApplicationWindow):
     def _stop_monitoring(self) -> None:
         if not self._monitoring:
             return
-        self.map_page.cleanup()
+        self.map_page.stop()
         self.start_status.set_text(tr("Stopping live monitoring…"))
         self.app.set_live_presence(False, self._monitoring_stopped)
 
