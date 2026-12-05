@@ -13,6 +13,7 @@ from gi.repository import Adw, GLib, Gtk
 
 from core.config import load_config
 from core.i18n import set_language, tr
+from core.logger import setup_logging
 from gui.theme import ThemeController
 from gui.state import ApplicationState
 from gui.tasks import BackgroundTaskRunner
@@ -123,6 +124,7 @@ class NetFatherApplication(Adw.Application):
     def do_activate(self) -> None:
         if self.config is None:
             self.config = load_config()
+            setup_logging(self.config)
             set_language(self.config.ui.language)
             self.state.discovery.status_message = tr("Ready")
             self.state.network.status_message = tr("Ready")
