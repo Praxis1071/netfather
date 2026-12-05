@@ -17,3 +17,13 @@ def test_window_close_releases_the_live_map_page():
     source = (ROOT / "gui" / "window.py").read_text(encoding="utf-8")
     assert 'connect("close-request", self._on_close_request)' in source
     assert "self.map_page.cleanup()" in source
+
+
+def test_live_map_respects_system_theme_and_reduced_motion():
+    source = (ROOT / "gui" / "topology_page.py").read_text(encoding="utf-8")
+    assert "Adw.StyleManager.get_default()" in source
+    assert "notify::dark" in source
+    assert "gtk-enable-animations" in source
+    assert "GLib.timeout_add(80, self._animate_gateway)" in source
+    assert "self._animation_source = None" in source
+    assert 'Gtk.AccessibleRole.IMG' in source
