@@ -19,31 +19,40 @@ def restore_language():
 
 @pytest.mark.parametrize("environment,expected", [
     ({"LANG": "tr_TR.UTF-8"}, "tr"),
-    ({"LANG": "az-AZ"}, "az"),
+    ({"LANG": "en_US.UTF-8"}, "en"),
+    ({"LANG": "az-AZ"}, "en"),
     ({"LANG": "de_DE.UTF-8"}, "en"),
     ({}, "en"),
-    ({"LANGUAGE": "de:az:tr", "LC_ALL": "en_US.UTF-8"}, "az"),
-    ({"LC_ALL": "tr_TR", "LC_MESSAGES": "az_AZ", "LANG": "en_US"}, "tr"),
-    ({"LC_MESSAGES": "az_AZ", "LANG": "tr_TR"}, "az"),
+    ({"LANGUAGE": "de:az:tr", "LC_ALL": "en_US.UTF-8"}, "tr"),
+    ({"LC_ALL": "tr_TR", "LC_MESSAGES": "en_US", "LANG": "en_US"}, "tr"),
+    ({"LC_MESSAGES": "tr_TR", "LANG": "en_US"}, "tr"),
     ({"LC_ALL": "de_DE", "LANG": "tr_TR"}, "en"),
 ])
 def test_system_locale_selection(environment, expected):
     assert resolve_language("system", environment) == expected
 
 
-@pytest.mark.parametrize("language", ["en", "tr", "az"])
+@pytest.mark.parametrize("language", ["en", "tr"])
 def test_explicit_language_overrides_system(language):
     assert resolve_language(language, {"LANGUAGE": "de", "LANG": "en_US"}) == language
+
+
+@pytest.mark.parametrize("language", ["az", "de"])
+def test_unsupported_language_is_rejected(language):
+    with pytest.raises(ValueError):
+        resolve_language(language)
+    with pytest.raises(ValueError):
+        catalog(language)
 
 
 def test_unsupported_selection_leaves_current_language_intact():
     set_language("tr")
     with pytest.raises(ValueError):
-        set_language("de")
+        set_language("az")
     assert get_language() == "tr"
 
 
-@pytest.mark.parametrize("language,ready", [("en", "Ready"), ("tr", "Hazır"), ("az", "Hazır")])
+@pytest.mark.parametrize("language,ready", [("en", "Ready"), ("tr", "Hazır")])
 def test_lookup_interpolation_and_unknown_diagnostic_fallback(language, ready):
     set_language(language)
     assert tr("Ready") == ready
@@ -55,7 +64,7 @@ def placeholders(message):
     return sorted((name, spec, conversion) for _, name, spec, conversion in Formatter().parse(message) if name is not None)
 
 
-@pytest.mark.parametrize("language", ["en", "tr", "az"])
+@pytest.mark.parametrize("language", ["en", "tr"])
 def test_catalogs_preserve_every_key_and_format_specification(language):
     english = catalog("en")
     translated = catalog(language)
@@ -74,13 +83,12 @@ def test_literal_ui_messages_are_present_in_all_catalogs():
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "tr":
                 if node.args and isinstance(node.args[0], ast.Constant):
                     messages.add(node.args[0].value)
-    for language in ("en", "tr", "az"):
+    for language in ("en", "tr"):
         assert not messages - catalog(language).keys()
 
 
-@pytest.mark.parametrize("language", ["tr", "az"])
-def test_live_monitor_ui_has_translations(language):
-    set_language(language)
+def test_live_monitor_ui_has_turkish_translations():
+    set_language("tr")
     for message in (
         "Discover and watch devices on your local network.",
         "Live network",

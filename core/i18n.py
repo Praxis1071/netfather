@@ -1,4 +1,4 @@
-"""Small UI translation service, independent of GTK and network operations."""
+"Small UI translation service, independent of GTK and network operations."
 from __future__ import annotations
 
 import json
@@ -7,8 +7,8 @@ from functools import lru_cache
 from importlib.resources import files
 from typing import Mapping
 
-LANGUAGES = ("system", "en", "tr", "az")
-LANGUAGE_NAMES = {"en": "English", "tr": "Türkçe", "az": "Azərbaycanca"}
+LANGUAGES = ("system", "en", "tr")
+LANGUAGE_NAMES = {"en": "English", "tr": "Türkçe"}
 _language = "en"
 
 
@@ -28,7 +28,7 @@ def resolve_language(preference: str, environment: Mapping[str, str] | None = No
     return "en"
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=2)
 def catalog(language: str) -> dict[str, str]:
     if language not in LANGUAGE_NAMES:
         raise ValueError(f"Unsupported catalog: {language}")
