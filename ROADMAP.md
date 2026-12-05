@@ -109,12 +109,13 @@ Canlı izleme başladıktan sonra tek bir ana ekran gösterilecek.
 - Çevrimiçi cihaz
 - Çevrimdışı cihaz
 
-Cihaz listesi:
+Canlı ağ haritası:
 
-- Cihaz adı veya biliniyorsa hostname
-- IP adresi
-- Çevrimiçi / çevrimdışı / belirsiz durumu
-- Son görülme zamanı
+- Merkezde varsayılan ağ geçidi/router
+- Router çevresinde radyal yerleşimli cihaz düğümleri
+- Her cihaz için isim/hostname, IP ve açık durum göstergesi
+- Cihaza tıklanınca salt-okunur ayrıntı paneli
+- Harita ile eşdeğer erişilebilir cihaz listesi
 
 Liste davranışı:
 
@@ -133,6 +134,24 @@ Basit filtreler:
 - Çevrimdışı
 
 Arama yalnızca cihaz listesinde hızlıca cihaz bulmayı kolaylaştırıyorsa eklenir. Ayrı bir gelişmiş filtre sistemi yapılmaz.
+
+#### Canlı ağ haritası — görsel ana odak
+
+Canlı izleme ekranı klasik tablo veya yönetim paneli yerine etkileşimli, radyal bir ağ haritası kullanır.
+
+- Yerel ağın varsayılan ağ geçidi/router'ı haritanın tam merkezinde, güneş gibi belirgin ama sade bir düğüm olarak gösterilir.
+- Yerel ağda keşfedilen cihazlar router'ın çevresine radyal biçimde yerleştirilir; her cihaz router'a ince bir bağlantı çizgisiyle bağlanır.
+- Harita yalnızca keşif kanıtının desteklediği ilişkiyi gösterir: istemcilerin router'a bağlı olduğu varsayımsal bir L2 kablolama/topoloji iddiası yapılmaz. Çizgiler görsel olarak "aynı yerel ağ/gateway çevresinde gözlemlenen cihaz" ilişkisini ifade eder.
+- Cihaz düğümleri çevrimiçi, çevrimdışı ve belirsiz durumlarını yalnızca renkle değil, ikon/işaret ve metinle de belirtir.
+- Cihaz adı/hostname ve IP, düğümün yanında kısa ve okunaklı biçimde görünür. MAC adresi haritayı kalabalıklaştırmaz; cihaz detayında gösterilir.
+- Bir cihaza tıklanınca sade bir detay paneli veya yan çekmece açılır. IP, MAC (varsa), hostname, IPv4/IPv6 adresleri, üretici (kanıt varsa), arayüz, durum, son görülme ve bilginin kaynağı gösterilir. Bilinmeyen alanlar açıkça "Bilinmiyor" olarak sunulur.
+- Router düğümüne tıklanırsa varsayılan ağ geçidi, yerel arayüz ve yerel IP gibi yerel bağlantı bilgileri gösterilir; router'ın model/üretici bilgisi tahmin edilmez.
+- Düğüm konumları deterministik ve çakışma önleyici olmalı; cihaz sayısı arttığında düğümler eşit açısal aralıklarla dış halkalara taşınmalıdır.
+- Pencere boyutu değiştiğinde harita yeniden ölçeklenmeli; küçük pencerelerde yatay taşma oluşturmamalıdır.
+- Harita arka planı sade olmalı; düşük kontrastlı halkalar/ızgara, ince bağlantılar ve ölçülü durum vurguları kullanılmalıdır. Aşırı neon, sürekli animasyon ve dekoratif veri akışı kullanılmaz.
+- Hareket yalnızca gerçek durum değişimini nazikçe vurgulamak için kullanılır; azaltılmış hareket tercihine saygı gösterilir.
+- Harita erişilebilirlik için eşdeğer cihaz listesi/klavye ile gezinme sunmalıdır. Harita tek başına bilgiye erişim yolu olmamalıdır.
+- Harita ile cihaz detayları salt-okunurdur. Cihaz engelleme, yeniden adlandırma, ağ yönetimi veya bağlantı değiştirme eylemi bulunmaz.
 
 ### 3.3 Durum dili
 
@@ -272,10 +291,14 @@ Minimal Local Device Store (only if needed)
 - [ ] Açılış ekranını tek eylemli hale getir.
 - [ ] Ortada belirgin **Canlı İzle** düğmesi göster.
 - [ ] Oturum başlatma ve ilk keşif ilerleme durumunu ekle.
-- [ ] Canlı izleme ekranını oluştur.
-- [ ] Toplam/çevrimiçi/çevrimdışı sayaçlarını ekle.
-- [ ] Basit cihaz listesini oluştur.
-- [ ] Durum ve son görülme bilgisini anlaşılır göster.
+- [ ] Canlı izleme ekranını oluştur; ana görsel odak radyal ağ haritası olsun.
+- [ ] Router/gateway merkez düğümünü ve çevresindeki cihaz düğümlerini göster.
+- [ ] Radyal yerleşimi deterministik, çakışmasız ve pencereye duyarlı yap.
+- [ ] Toplam/çevrimiçi/çevrimdışı sayaçlarını haritanın üstünde sade göster.
+- [ ] Haritaya ek olarak erişilebilir cihaz listesi/klavye gezinmesi sağla.
+- [ ] Cihaz düğümüne tıklanınca salt-okunur sade detay paneli aç.
+- [ ] IP, MAC (varsa), hostname, adres ailesi, üretici kanıtı, arayüz, durum ve son görülmeyi göster.
+- [ ] Bilinmeyen verileri tahmin etme; açıkça bilinmiyor olarak göster.
 - [ ] Yeni cihaz/çevrimdışı/yeniden çevrimiçi güncellemelerini listeye yansıt.
 - [ ] Tümü/Çevrimiçi/Çevrimdışı filtrelerini ekle.
 - [ ] İzlemeyi durdur eylemini ekle.
