@@ -38,5 +38,8 @@
   "Waiting for network data…": "Ağ verisi bekleniyor…",
   "Waiting for the first kernel network snapshot…": "İlk çekirdek ağ görüntüsü bekleniyor…",
   "{v0} devices  •  {v1} online  •  {v2} offline  •  {v3} unknown": "{v0} cihaz  •  {v1} çevrimiçi  •  {v2} çevrimdışı  •  {v3} belirsiz",
-  "{v0} devices observed": "{v0} cihaz gözlemlendi"
+  "{v0} devices observed": "{v0} cihaz gözlemlendi",
+  "Device {v0}": "Cihaz {v0}",
+  "ROUTER": "YÖNLENDİRİCİ",
+  "GATEWAY": "AĞ GEÇİDİ"
 }
