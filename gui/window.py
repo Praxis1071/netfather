@@ -7,7 +7,6 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
-from core.config import Config
 from core.i18n import tr
 from gui.state import ApplicationState
 from network.monitoring import MonitoringController
@@ -20,7 +19,6 @@ class NetFatherWindow(Adw.ApplicationWindow):
     def __init__(
         self,
         app: Gtk.Application,
-        config: Config,
         controller: MonitoringController,
         *,
         state: ApplicationState,
