@@ -65,7 +65,6 @@ class TopologyPage(Gtk.Box):
         self.map_area = Gtk.DrawingArea()
         self.map_area.set_content_width(1)
         self.map_area.set_content_height(600)
-        self.map_area.set_accessible_role(Gtk.AccessibleRole.IMG)
         self.map_area.set_tooltip_text(tr("Gateway-centered map of devices observed on the local network. Use the accessible device list to inspect devices."))
         self.map_area.set_hexpand(True)
         self.map_area.set_vexpand(True)
