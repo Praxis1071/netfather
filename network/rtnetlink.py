@@ -7,6 +7,7 @@ for the in-process link/address/route/neighbor monitor.
 from __future__ import annotations
 
 import ipaddress
+import os
 import socket
 import struct
 from dataclasses import dataclass
@@ -337,3 +338,198 @@ def parse_snapshot(data: bytes) -> NetlinkSnapshot:
     routes = tuple(item for msg in messages if (item := parse_route(msg, names)) is not None)
     neighbors = tuple(item for msg in messages if (item := parse_neighbor(msg, names)) is not None)
     return NetlinkSnapshot(links, addresses, routes, neighbors)
+
+
+# Netlink socket transport (Linux NETLINK_ROUTE).
+_NETLINK_ROUTE = 0
+_NLM_F_REQUEST = 0x01
+_NLM_F_ROOT = 0x100
+_NLM_F_MATCH = 0x200
+_NLM_F_DUMP = _NLM_F_ROOT | _NLM_F_MATCH
+_NLMSG_DONE_STRUCT = struct.Struct("=i")
+_NLMSG_ERROR_STRUCT = struct.Struct("=i")
+_RTNL_DUMP_REQUESTS = (
+    (RTM_GETLINK, bytes(16)),
+    (RTM_GETADDR, bytes(8)),
+    (RTM_GETROUTE, bytes(12)),
+    (RTM_GETNEIGH, bytes(12)),
+)
+
+# rtnetlink multicast group bitmasks from linux/rtnetlink.h.
+RTMGRP_LINK = 0x001
+RTMGRP_NEIGH = 0x004
+RTMGRP_IPV4_IFADDR = 0x010
+RTMGRP_IPV4_ROUTE = 0x040
+RTMGRP_IPV6_IFADDR = 0x100
+RTMGRP_IPV6_ROUTE = 0x400
+DEFAULT_EVENT_GROUPS = (
+    RTMGRP_LINK
+    | RTMGRP_NEIGH
+    | RTMGRP_IPV4_IFADDR
+    | RTMGRP_IPV4_ROUTE
+    | RTMGRP_IPV6_IFADDR
+    | RTMGRP_IPV6_ROUTE
+)
+
+
+class NetlinkSocketError(OSError):
+    """A kernel or transport error while communicating with NETLINK_ROUTE."""
+
+
+class RtnetlinkClient:
+    """Read link, address, route and neighbor dumps from the Linux kernel.
+
+    Uses an ordinary NETLINK_ROUTE socket; no raw packet socket, root
+    privilege or external ip executable is involved.
+    """
+
+    def __init__(self, timeout: float = 3.0, max_datagram: int = 1 << 20) -> None:
+        if timeout <= 0:
+            raise ValueError("timeout must be positive")
+        if max_datagram < 4096:
+            raise ValueError("max_datagram must be at least 4096 bytes")
+        self.timeout = timeout
+        self.max_datagram = max_datagram
+        self._sequence = 0
+
+    def _next_sequence(self) -> int:
+        self._sequence = (self._sequence + 1) & 0xFFFFFFFF
+        if self._sequence == 0:
+            self._sequence = 1
+        return self._sequence
+
+    def _dump(self, sock: socket.socket, message_type: int, payload: bytes) -> bytes:
+        sequence = self._next_sequence()
+        request = _NLMSG_HEADER.pack(
+            _NLMSG_HEADER.size + len(payload),
+            message_type,
+            _NLM_F_REQUEST | _NLM_F_DUMP,
+            sequence,
+            0,
+        ) + payload
+        try:
+            sock.sendto(request, (0, 0))
+        except OSError as exc:
+            raise NetlinkSocketError(exc.errno, f"Unable to send rtnetlink dump: {exc}") from exc
+
+        import time
+
+        deadline = time.monotonic() + self.timeout
+        chunks: list[bytes] = []
+        while True:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise NetlinkSocketError(110, "Timed out waiting for rtnetlink dump")
+            try:
+                sock.settimeout(remaining)
+                datagram, sender = sock.recvfrom(self.max_datagram)
+            except socket.timeout as exc:
+                raise NetlinkSocketError(110, "Timed out waiting for rtnetlink dump") from exc
+            except OSError as exc:
+                raise NetlinkSocketError(exc.errno, f"Unable to receive rtnetlink dump: {exc}") from exc
+
+            # Kernel netlink messages originate from port ID 0. Ignore other
+            # senders and unrelated multicast notifications.
+            if sender and sender[0] != 0:
+                continue
+            for message in iter_netlink_messages(datagram):
+                if message.sequence != sequence:
+                    continue
+                if message.message_type == NLMSG_NOOP:
+                    continue
+                if message.message_type == NLMSG_OVERRUN:
+                    raise NetlinkSocketError(105, "Kernel reported a netlink receive overrun")
+                if message.message_type == NLMSG_ERROR:
+                    if len(message.payload) < _NLMSG_ERROR_STRUCT.size:
+                        raise NetlinkDecodeError("Truncated nlmsgerr payload")
+                    error_code = _NLMSG_ERROR_STRUCT.unpack_from(message.payload)[0]
+                    if error_code:
+                        error_number = -error_code
+                        raise NetlinkSocketError(
+                            error_number,
+                            f"Kernel rejected rtnetlink request: {os.strerror(error_number)}",
+                        )
+                    continue
+                if message.message_type == NLMSG_DONE:
+                    if len(message.payload) >= _NLMSG_DONE_STRUCT.size:
+                        dump_error = _NLMSG_DONE_STRUCT.unpack_from(message.payload)[0]
+                        if dump_error:
+                            error_number = -dump_error if dump_error < 0 else dump_error
+                            raise NetlinkSocketError(
+                                error_number,
+                                f"Rtnetlink dump did not complete: {os.strerror(error_number)}",
+                            )
+                    return b"".join(chunks)
+            chunks.append(datagram)
+
+    def get_snapshot(self) -> NetlinkSnapshot:
+        """Return a best-effort snapshot assembled from four kernel dumps.
+
+        The four dumps are sequential, not an atomic transaction. A caller
+        should reconcile subsequent notifications to cover concurrent changes.
+        """
+        sock = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, _NETLINK_ROUTE)
+        try:
+            sock.bind((0, 0))
+            raw = b"".join(
+                self._dump(sock, message_type, payload)
+                for message_type, payload in _RTNL_DUMP_REQUESTS
+            )
+        finally:
+            sock.close()
+        return parse_snapshot(raw)
+
+
+class RtnetlinkEventSocket:
+    """Subscribe to kernel link/address/route/neighbor notifications.
+
+    This object transports notifications only. A lifecycle controller must
+    own it, call close during stop, and reconcile events with snapshots.
+    """
+
+    def __init__(
+        self,
+        groups: int = DEFAULT_EVENT_GROUPS,
+        max_datagram: int = 1 << 20,
+    ) -> None:
+        self.groups = groups
+        self.max_datagram = max_datagram
+        self._socket: socket.socket | None = None
+
+    def open(self) -> None:
+        if self._socket is not None:
+            return
+        sock = socket.socket(socket.AF_NETLINK, socket.SOCK_RAW, _NETLINK_ROUTE)
+        try:
+            sock.bind((0, self.groups))
+        except OSError:
+            sock.close()
+            raise
+        self._socket = sock
+
+    def receive(self, timeout: float | None = None) -> tuple[NetlinkMessage, ...]:
+        if self._socket is None:
+            raise RuntimeError("Event socket is not open")
+        self._socket.settimeout(timeout)
+        try:
+            datagram, _sender = self._socket.recvfrom(self.max_datagram)
+        except socket.timeout:
+            return ()
+        return tuple(
+            message
+            for message in iter_netlink_messages(datagram)
+            if message.sequence == 0
+            and message.message_type not in {NLMSG_NOOP, NLMSG_DONE, NLMSG_ERROR}
+        )
+
+    def close(self) -> None:
+        sock, self._socket = self._socket, None
+        if sock is not None:
+            sock.close()
+
+    def __enter__(self) -> "RtnetlinkEventSocket":
+        self.open()
+        return self
+
+    def __exit__(self, _exc_type: object, _exc: object, _traceback: object) -> None:
+        self.close()
