@@ -133,3 +133,37 @@ def test_controller_start_stop_owns_event_socket_and_publishes_snapshot():
 
     assert closed.is_set()
     assert not controller.running
+
+
+def test_deletion_hint_does_not_create_a_phantom_device():
+    controller = MonitoringController()
+    deleted = _neighbor("192.168.1.90", NUD_REACHABLE)
+    object.__setattr__(deleted, "deleted", True)
+
+    controller._apply_neighbor(deleted, now=10.0)
+
+    assert controller._records == {}
+
+
+def test_failed_neighbor_updates_existing_state_without_resetting_grace():
+    from network.rtnetlink import NUD_FAILED
+
+    controller = MonitoringController(offline_after_seconds=45)
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+    failed = NeighborInfo(
+        family=AF_INET,
+        interface_index=3,
+        interface="wlan0",
+        address="192.168.1.20",
+        mac="aa:bb:cc:dd:ee:01",
+        state=NUD_FAILED,
+        state_name="FAILED",
+        deleted=False,
+    )
+
+    controller._apply_neighbor(failed, now=20.0)
+
+    record = next(iter(controller._records.values()))
+    assert record.state == "FAILED"
+    assert record.status == "online"
+    assert record.last_seen_monotonic == 10.0
