@@ -260,11 +260,11 @@ Minimal Local Device Store (only if needed)
 ### Aşama 0 — Kapsamı sabitle ve mevcut kodu denetle
 
 - [ ] Bu belgede tanımlanan izleme-odaklı ürün kapsamını tek geçerli hedef kabul et.
-- [ ] Mevcut GUI, servis, manager, discovery, presence, database ve test bağımlılık haritasını çıkar.
-- [ ] Canlı keşif ve presence için gerçekten gerekli modülleri belirle.
-- [ ] Profil, kural, firewall, policy, scheduler, bandwidth ve parental-control bağımlılıklarını belirle.
-- [ ] Her gereksiz modül için kaldırma sırasını ve etkilediği testleri çıkar.
-- [ ] Mevcut cihaz keşif/presence davranışının korunması gereken parçalarını işaretle.
+- [x] Mevcut GUI, servis, manager, discovery, presence, database ve test bağımlılık haritasını çıkar (`docs/DEPENDENCY-AUDIT.md`).
+- [x] Canlı keşif ve presence için gerçekten gerekli modülleri belirle (`docs/DEPENDENCY-AUDIT.md`).
+- [x] Profil, kural, firewall, policy, scheduler, bandwidth ve parental-control bağımlılıklarını belirle (`docs/DEPENDENCY-AUDIT.md`).
+- [x] Her gereksiz modül için kaldırma sırasını ve etkilediği testleri çıkar (`docs/DEPENDENCY-AUDIT.md`).
+- [x] Mevcut cihaz keşif/presence davranışının korunması gereken parçalarını işaretle (`docs/DEPENDENCY-AUDIT.md`).
 - [ ] Kod silmeden önce ilgili dosyaların yedeğini al.
 - [x] README, dokümantasyon ve paket metadata'sında eski ürün tanımlarını tespit et.
 - [x] Flatpak uyumluluk denetimi yap ve engelleri `docs/FLATPAK-READINESS.md` içinde kaydet.
@@ -422,4 +422,5 @@ Bu özellikler gelecekte yeniden eklenmeyecek varsayımıyla mimari sadeleştiri
 - **2026-12-05:** Ürün kapsamı canlı yerel ağ izleme ile sınırlandırıldı. Eski ağ yönetimi ve ebeveyn kontrolü vizyonu iptal edildi. Bu belge yeni tek yol haritası olarak kabul edildi.
 - **2026-12-05:** Ürün tanımı Flatpak dağıtımı hedefiyle yeniden netleştirildi. README eski ağ yönetimi/ebeveyn kontrolü iddialarından arındırıldı. Flatpak sandbox uyumluluğu ve animasyon kalitesi zorunlu ürün gereksinimi oldu.
 - **Şu anki durum:** Tek eylemli açılış akışı ve gateway merkezli radyal harita başlangıcı mevcut. Son ilgili CI çalışması başarılı; Flatpak paketleme, gerçek sandbox keşfi, kod sadeleştirmesi ve gerçek masaüstü görsel testi henüz tamamlanmadı.
-- **İlk sonraki iş:** Bağımlılık/import haritasını çıkar; Flatpak'ta çalışmayacak host komutu, raw socket ve eski yönetim özelliklerini ayır; ardından yalnızca doğrulanmış gereksiz kodu kaldır.
+- **Son ilerleme (2026-12-05):** `docs/DEPENDENCY-AUDIT.md` oluşturuldu. Aktif GUI → live-presence → discovery/presence → SQLAlchemy/DeviceManager zinciri, host komutu/raw-socket/NetworkManager bağımlılıkları, eski yönetim modülleri, test/CI bağlantıları ve güvenli kaldırma sırası belgelendi. Henüz runtime kodu silinmedi.
+- **İlk sonraki iş:** Saf Python rtnetlink veri katmanını (link/address/default-route + neighbor snapshot) tasarla ve parser testlerini ekle; ardından `network/interface.py` ve neighbor snapshot/event kaynaklarını kademeli değiştir. Eski modüller, yeni canlı izleme yolu testlerle doğrulanmadan kaldırılmayacak.
