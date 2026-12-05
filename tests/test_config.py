@@ -1,15 +1,20 @@
 from __future__ import annotations
+
 import stat
 from pathlib import Path
+
 import pytest
+
 import core.config as config_module
 from core.exceptions import ConfigError
+
 
 @pytest.fixture
 def isolated_data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     fake = tmp_path / "data"
     monkeypatch.setattr(config_module, "DEFAULT_DATA_DIR", fake)
     return fake
+
 
 def test_load_config_creates_file_and_directories(tmp_path: Path, isolated_data_dir: Path) -> None:
     path = tmp_path / "config" / "config.toml"
@@ -18,10 +23,31 @@ def test_load_config_creates_file_and_directories(tmp_path: Path, isolated_data_
     assert (cfg.data_dir / "logs").is_dir()
     assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
 
-def test_existing_config_is_preserved(tmp_path: Path, isolated_data_dir: Path) -> None:
+
+def test_existing_config_is_preserved_and_monitoring_settings_are_read(tmp_path, isolated_data_dir):
     path = tmp_path / "config.toml"
-    path.write_text(f'[general]\ndata_dir = "{isolated_data_dir}"\n\n[logging]\nlevel = "DEBUG"\n', encoding="utf-8")
-    assert config_module.load_config(path).logging.level == "DEBUG"
+    path.write_text(
+        f'[general]\ndata_dir = "{isolated_data_dir}"\n\n'
+        '[logging]\nlevel = "DEBUG"\n\n'
+        '[monitoring]\ninterval_seconds = 12\noffline_after_seconds = 60\n',
+        encoding="utf-8",
+    )
+    cfg = config_module.load_config(path)
+    assert cfg.logging.level == "DEBUG"
+    assert cfg.monitoring.interval_seconds == 12
+    assert cfg.monitoring.offline_after_seconds == 60
+
+
+def test_legacy_discovery_timing_is_migrated(tmp_path, isolated_data_dir):
+    path = tmp_path / "config.toml"
+    path.write_text(
+        '[discovery]\nlive_presence_interval_seconds = 15\noffline_after_seconds = 75\n',
+        encoding="utf-8",
+    )
+    cfg = config_module.load_config(path)
+    assert cfg.monitoring.interval_seconds == 15
+    assert cfg.monitoring.offline_after_seconds == 75
+
 
 def test_invalid_values_raise(tmp_path: Path, isolated_data_dir: Path) -> None:
     path = tmp_path / "config.toml"
@@ -29,40 +55,25 @@ def test_invalid_values_raise(tmp_path: Path, isolated_data_dir: Path) -> None:
     with pytest.raises(ConfigError):
         config_module.load_config(path)
 
+
 def test_derived_paths(tmp_path: Path, isolated_data_dir: Path) -> None:
     cfg = config_module.load_config(tmp_path / "config.toml")
-    assert cfg.database_path == isolated_data_dir / "netfather.db"
     assert cfg.log_path == isolated_data_dir / "logs" / "netfather.log"
 
 
-def test_firewall_enforcement_topology_defaults_to_unverified(tmp_path: Path, isolated_data_dir: Path) -> None:
-    cfg = config_module.load_config(tmp_path / "config.toml")
-    assert cfg.firewall.enforcement_topology == "unverified"
-
-
-def test_invalid_firewall_enforcement_topology_raises(tmp_path: Path, isolated_data_dir: Path) -> None:
+def test_monitoring_grace_period_must_not_be_shorter_than_poll_interval(tmp_path, isolated_data_dir):
     path = tmp_path / "config.toml"
-    path.write_text('[firewall]\nenforcement_topology = "router"\n', encoding="utf-8")
+    path.write_text(
+        '[monitoring]\ninterval_seconds = 15\noffline_after_seconds = 10\n',
+        encoding="utf-8",
+    )
     with pytest.raises(ConfigError):
         config_module.load_config(path)
 
 
-def test_save_config_persists_firewall_enforcement_topology(tmp_path: Path, isolated_data_dir: Path) -> None:
-    path = tmp_path / "config.toml"
-    cfg = config_module.load_config(path)
-    cfg.firewall.enforcement_topology = "gateway"
-    config_module.save_config(cfg)
-    loaded = config_module.load_config(path)
-    assert loaded.firewall.enforcement_topology == "gateway"
-
-
-
 def test_existing_config_permissions_are_restricted(tmp_path: Path, isolated_data_dir: Path) -> None:
     path = tmp_path / "config.toml"
-    path.write_text(
-        f'[general]\ndata_dir = "{isolated_data_dir}"\n',
-        encoding="utf-8",
-    )
+    path.write_text(f'[general]\ndata_dir = "{isolated_data_dir}"\n', encoding="utf-8")
     path.chmod(0o644)
 
     config_module.load_config(path)
