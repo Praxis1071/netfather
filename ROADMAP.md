@@ -259,7 +259,7 @@ Minimal Local Device Store (only if needed)
 
 ### Aşama 0 — Kapsamı sabitle ve mevcut kodu denetle
 
-- [ ] Bu belgede tanımlanan izleme-odaklı ürün kapsamını tek geçerli hedef kabul et.
+- [x] Bu belgede tanımlanan izleme-odaklı ürün kapsamını tek geçerli hedef kabul et.
 - [x] Mevcut GUI, servis, manager, discovery, presence, database ve test bağımlılık haritasını çıkar (`docs/DEPENDENCY-AUDIT.md`).
 - [x] Canlı keşif ve presence için gerçekten gerekli modülleri belirle (`docs/DEPENDENCY-AUDIT.md`).
 - [x] Profil, kural, firewall, policy, scheduler, bandwidth ve parental-control bağımlılıklarını belirle (`docs/DEPENDENCY-AUDIT.md`).
@@ -424,4 +424,5 @@ Bu özellikler gelecekte yeniden eklenmeyecek varsayımıyla mimari sadeleştiri
 - **Şu anki durum:** Tek eylemli açılış akışı ve gateway merkezli radyal harita başlangıcı mevcut. Son ilgili CI çalışması başarılı; Flatpak paketleme, gerçek sandbox keşfi, kod sadeleştirmesi ve gerçek masaüstü görsel testi henüz tamamlanmadı.
 - **Son ilerleme (2026-12-05):** `docs/DEPENDENCY-AUDIT.md` oluşturuldu. Aktif GUI → live-presence → discovery/presence → SQLAlchemy/DeviceManager zinciri, host komutu/raw-socket/NetworkManager bağımlılıkları, eski yönetim modülleri, test/CI bağlantıları ve güvenli kaldırma sırası belgelendi. Henüz runtime kodu silinmedi.
 - **Son ilerleme (2026-12-05):** `network/rtnetlink.py` eklendi: netlink mesaj/attribute doğrulaması, link adı/durumu, IPv4/IPv6 adresi, varsayılan rota ve MAC bulunmayan komşu kayıtları için salt-parser katmanı hazırlandı. `tests/test_rtnetlink.py` ile parser testleri eklendi. GitHub Actions CI çalışıyor; sonuç alınmadan bu aşama doğrulanmış sayılmayacak.
+- **Dokümantasyon/dağıtım temizliği (2026-12-05):** README, mimari, Flatpak readiness, güvenlik/gizlilik, GUI tercihleri, katkı planı, changelog ve release rehberi yeni salt-okunur canlı izleme ürünüyle eşleştirildi. Eski ürünün cross-platform PyInstaller release workflow'u ve arşiv paketleyicisi kaldırıldı; geliştirme bağımlılıklarından PyInstaller çıkarıldı. Eski runtime paketleri/Scapy/SQLAlchemy henüz kaldırılmadı; aktif import zinciri yeni motorla değiştirilmeden silinmeyecek.
 - **İlk sonraki iş:** CI sonucunu değerlendir; ardından gerçek NETLINK_ROUTE socket dump/event istemcisini ekle ve parser'ı gerçek kernel mesajlarıyla doğrula. Sonrasında `network/interface.py` ve neighbor snapshot/event kaynaklarını kademeli değiştir. Eski modüller, yeni canlı izleme yolu testlerle doğrulanmadan kaldırılmayacak.
