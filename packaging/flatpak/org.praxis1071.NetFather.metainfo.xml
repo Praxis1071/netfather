@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.praxis1071.NetFather</id>
+  <name>NetFather</name>
+  <summary>Live, read-only local network monitoring</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer_name>Praxis1071</developer_name>
+  <description>
+    <p>Discover devices visible on your local Linux network and watch their observed presence in a clear live map.</p>
+    <p>NetFather is read-only. It does not block devices, change network settings, scan ports, or inspect traffic contents.</p>
+  </description>
+  <launchable type="desktop-id">org.praxis1071.NetFather.desktop</launchable>
+  <url type="homepage">https://github.com/Praxis1071/netfather</url>
+  <url type="bugtracker">https://github.com/Praxis1071/netfather/issues</url>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.5.0" date="2026-12-05">
+      <description><p>Initial live local-network monitoring direction.</p></description>
+    </release>
+  </releases>
+</component>
