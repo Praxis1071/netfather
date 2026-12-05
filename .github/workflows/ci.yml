@@ -31,7 +31,7 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
       - name: Install test dependencies
-        run: python -m pip install -r requirements.txt "pytest>=8,<10"
+        run: python -m pip install -r requirements-dev.txt
       - name: Run tests
         run: python -m pytest -q
 
@@ -64,7 +64,7 @@ jobs:
       - name: Install test dependencies
         run: |
           python3 -m venv --system-site-packages .venv
-          .venv/bin/python -m pip install -e . "pytest>=8,<10"
+          .venv/bin/python -m pip install -e . -r requirements-dev.txt
       - name: Render every workspace and test lifecycle
         env:
           NETFATHER_GTK_TESTS: "1"
