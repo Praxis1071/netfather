@@ -26,6 +26,9 @@ data/*
 build/
 dist/
 release/
+.flatpak-builder/
+build-dir/
+flatpak-repo/
 *.spec
 
 # Editor / OS
