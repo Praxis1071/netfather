@@ -99,3 +99,4 @@ jobs:
           flatpak run --user --command=python3 org.praxis1071.NetFather -c "import gi; gi.require_version('Gtk', '4.0'); gi.require_version('Adw', '1'); from gi.repository import Gtk, Adw; print('GTK/Libadwaita runtime OK')"
           flatpak run --user --command=python3 org.praxis1071.NetFather -c "from network.rtnetlink import RtnetlinkClient; s=RtnetlinkClient(timeout=3).get_snapshot(); assert any(x.name == 'lo' for x in s.links); print('NETLINK_ROUTE dump OK')"
           flatpak run --user --command=python3 org.praxis1071.NetFather -c "from network.rtnetlink import RtnetlinkEventSocket; m=RtnetlinkEventSocket(); m.open(); m.receive(timeout=0.2); m.close(); print('NETLINK_ROUTE multicast subscription OK')"
+          flatpak uninstall --user --noninteractive -y org.praxis1071.NetFather
