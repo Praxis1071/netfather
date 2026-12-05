@@ -95,7 +95,7 @@ Development/test dependencies are kept separately in `requirements-dev.txt`.
 ## Flatpak constraints
 
 - Pin a GNOME runtime/SDK containing Python, GTK4 and Libadwaita.
-- Begin with display/IPC permissions and `--share=network`.
+- Begin with display/IPC permissions, exact app D-Bus name ownership and `--share=network`.
 - Do not request host filesystem access, broad system bus, root, device access, host command execution or raw-socket capabilities.
 - Verify NETLINK_ROUTE dump and multicast access inside the actual sandbox. Host tests do not prove Flatpak compatibility.
 - If a source is unavailable, show unknown/degraded state rather than broadening permissions.
