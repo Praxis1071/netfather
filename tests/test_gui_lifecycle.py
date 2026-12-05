@@ -26,4 +26,5 @@ def test_live_map_respects_system_theme_and_reduced_motion():
     assert "gtk-enable-animations" in source
     assert "GLib.timeout_add(80, self._animate_gateway)" in source
     assert "self._animation_source = None" in source
-    assert 'Gtk.AccessibleRole.IMG' in source
+    assert 'set_tooltip_text' in source
+    assert 'Accessible device list' in source
