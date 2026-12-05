@@ -293,10 +293,8 @@ class MonitoringController:
         for neighbor in kernel_snapshot.neighbors:
             if (
                 not neighbor.deleted
-                and (
-                    self._active_interface is None
-                    or neighbor.interface == self._active_interface
-                )
+                and self._active_interface is not None
+                and neighbor.interface == self._active_interface
             ):
                 self._apply_neighbor(neighbor, now)
         self._age_records(now)
@@ -334,8 +332,8 @@ class MonitoringController:
             neighbor = parse_neighbor(message, self._interface_names)
             if neighbor is not None:
                 if (
-                    self._active_interface is not None
-                    and neighbor.interface != self._active_interface
+                    self._active_interface is None
+                    or neighbor.interface != self._active_interface
                 ):
                     return
                 self._apply_neighbor(neighbor, time.monotonic())
