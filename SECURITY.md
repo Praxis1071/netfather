@@ -7,7 +7,7 @@ NetFather is a **read-only local-network monitoring application** for Linux desk
 - NetFather observes local network metadata; it does not modify routes, firewall rules or device connectivity.
 - It does not block devices, enforce policies, scan ports, fingerprint operating systems, capture packet payloads or record visited websites.
 - It must run as a normal desktop user. The GUI must never be launched as root.
-- No privileged helper, pkexec, raw-socket capability or broad system-bus permission is required for the baseline product.
+- No privileged helper, pkexec, raw packet socket, CAP_NET_RAW or broad system-bus permission is required for the baseline product. The application uses NETLINK_ROUTE for kernel metadata.
 - Local network metadata can still be sensitive. Do not publish real device inventories, IP/MAC addresses, hostnames, logs or database files in public issues.
 
 ## Data and privacy
