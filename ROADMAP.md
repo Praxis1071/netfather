@@ -136,11 +136,12 @@ Runtime paket bağımlılığı PyGObject ile sınırlandırıldı. Ağ iletişi
 ## 4. Presence doğruluğu
 
 - **Online:** Son pozitif NUD REACHABLE kanıtı grace süresi içinde.
-- **Offline:** Son pozitif kanıtın üzerinden grace süresi geçmiş.
+- **Offline:** Grace süresi sonrasında açık NUD FAILED kanıtı mevcut.
 - **Unknown:** Yalnızca cache kaydı var veya veri yeterli değil.
 - STALE, DELAY, PROBE, PERMANENT, NOARP ve NONE tek başına online kanıtı değildir.
 - FAILED, INCOMPLETE veya DELNEIGH anında offline demek değildir.
 - Snapshot başarısızsa cihazları topluca offline yapma.
+- Yalnızca STALE veya silinmiş cache kaydı grace süresi sonunda offline kanıtı değildir; unknown göster.
 - Network/interface bağlamı değiştiğinde eski ağ kayıtlarını yeni ağa taşıma.
 - DHCP IP değişikliği aynı interface/subnet/gateway bağlamında cihaz kaydını sıfırlamamalı.
 - IP kalıcı cihaz kimliği değildir; MAC de randomization nedeniyle kesin kimlik garantisi vermez.
