@@ -1,27 +1,33 @@
 # Changelog
 
-This changelog records the transition to the single-purpose live local-network monitor. Older 0.4.x functionality is historical and is not part of the current product scope.
-
 ## Unreleased — 0.5.x
 
-### Product direction
-- Define NetFather as a read-only Linux desktop application for live local-network device presence.
-- Retire firewall/enforcement, parental control, profiles, rules, schedules, bandwidth control, deep scanning, traffic analysis and cross-platform CLI workflows from the product direction.
-- Define a single landing-to-live-map user flow and a gateway-centered radial visualization.
+### Product
+- NetFather is now scoped to read-only live local-network observation.
+- The GTK flow is reduced to a landing screen and a live gateway-centered map.
+- Firewall, policy, parental-control, device-management, deep-scan and traffic-analysis features are removed from the product.
 
-### Engineering foundation
-- Add a runtime dependency and Flatpak blocker audit.
-- Add pure-Python rtnetlink message and attribute decoders for links, IPv4/IPv6 addresses, routes and neighbor observations.
-- Add focused parser regression tests.
-- Document the migration boundary between the legacy runtime and the target in-process monitoring architecture.
+### Monitoring engine
+- Add rtnetlink parsing and NETLINK_ROUTE dump requests for links, addresses, routes and neighbors.
+- Add kernel multicast event subscription and queue-overrun reconciliation.
+- Add a GTK-independent MonitoringController with in-memory presence state and immutable snapshots.
+- Replace host-command interface/gateway reads with rtnetlink.
+- Connect the live map to kernel-backed monitoring snapshots.
+- Preserve unknown state for cache-only observations and apply an offline grace period.
+- Preserve last-known state when snapshot collection fails.
 
-### Not yet complete
-- Rtnetlink socket transport and live multicast event handling.
-- Replacement of host ip command and legacy database/device-manager runtime dependencies.
-- Removal of legacy management modules and unnecessary runtime dependencies.
+### Runtime and project cleanup
+- Remove SQLAlchemy, Scapy, psutil and legacy management packages from runtime dependencies.
+- Remove obsolete firewall, policy, manager, ORM, scheduler, deep-scan and multi-page GUI source modules.
+- Remove the old PyInstaller release workflow and helpers.
+- Update README, roadmap, architecture, dependency audit, security and Flatpak readiness documentation.
+
+### Remaining
+- Full CI matrix confirmation after the source-tree migration.
+- Real CachyOS/Arch Ethernet/Wi-Fi and IPv4/IPv6 validation.
+- GTK animation, reduced-motion, accessibility and large-network layout polish.
 - Flatpak manifest, metadata, icon and real sandbox verification.
-- Full GTK visual/accessibility QA and real-network integration tests.
 
 ## Historical releases
 
-The former 0.4.x application included broader discovery, management, policy and platform experiments. Those capabilities are retained in repository history for traceability, not promised as part of the current product.
+The former 0.4.x application included broader discovery, management, policy and platform experiments. Those capabilities are not part of the current product.
