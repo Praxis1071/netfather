@@ -22,6 +22,7 @@ NetFather, Linux kernel üzerinden gözlemlenebilen yerel ağ cihazlarını taki
 - Periyodik snapshot ile olay uzlaştırma ve event queue overrun sonrası toparlanma.
 - Gateway merkezli radyal harita ve erişilebilir cihaz listesi.
 - Çevrimiçi, çevrimdışı ve belirsiz durumları.
+- Çevrimdışı durumu yalnızca grace süresi sonrası açık NUD FAILED kanıtıyla verilir; neighbor kaydının kaybolması tek başına çevrimdışı sayılmaz.
 - Neighbor-cache kayıtları MAC olmadan da IP gözlemi olarak tutulur.
 - DHCP adres değişimlerinde aynı ağ bağlamında gözlem devamlılığı.
 - Snapshot kaynağı hata verirse son bilinen durumun korunması.
