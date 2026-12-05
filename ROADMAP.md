@@ -267,6 +267,7 @@ Minimal Local Device Store (only if needed)
 - [ ] Mevcut cihaz keşif/presence davranışının korunması gereken parçalarını işaretle.
 - [ ] Kod silmeden önce ilgili dosyaların yedeğini al.
 - [x] README, dokümantasyon ve paket metadata'sında eski ürün tanımlarını tespit et.
+- [x] Flatpak uyumluluk denetimi yap ve engelleri `docs/FLATPAK-READINESS.md` içinde kaydet.
 - [ ] Flatpak manifest, desktop entry, AppStream metainfo ve uygulama simgesi oluştur.
 - [ ] Flatpak runtime içinde GTK/PyGObject ve Python bağımlılıklarını tekrarlanabilir biçimde paketle.
 - [ ] Minimum sandbox izinlerini belirle; `--share=network` dışında geniş host erişimi verme.
