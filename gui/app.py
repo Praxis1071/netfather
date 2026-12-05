@@ -20,6 +20,7 @@ from gui.tasks import BackgroundTaskRunner
 from gui.window import NetFatherWindow
 from network.live_presence import LivePresenceService
 from network.network_manager import NetworkManagerObserver
+from network.interface import get_network_status
 
 
 class NetFatherApplication(Adw.Application):
@@ -88,6 +89,19 @@ class NetFatherApplication(Adw.Application):
 
         self.tasks.submit(work, succeeded, failed)
 
+    def _on_network_status(self, status: object) -> None:
+        if self._shutdown_complete:
+            return
+        self.state.network.interface = getattr(status, "interface", None)
+        self.state.network.local_ip = getattr(status, "local_ip", None)
+        self.state.network.gateway = getattr(status, "gateway", None)
+        self.state.network.status_message = (
+            tr("Connected")
+            if self.state.network.interface or self.state.network.local_ip
+            else tr("No interface")
+        )
+        self.state.notify_changed()
+
     def _on_live_reconciled(self, snapshot: object) -> None:
         def apply_state() -> bool:
             if self._shutdown_complete:
@@ -124,6 +138,8 @@ class NetFatherApplication(Adw.Application):
             )
             # Monitoring is deliberately user-initiated from the landing screen.
             self.network_manager = NetworkManagerObserver(self.live_presence.request_reconcile)
+            # Detect the active local connection off the GTK thread for the landing screen.
+            self.tasks.submit(get_network_status, self._on_network_status, lambda _error: None)
 
         self._load_css()
         window = self.props.active_window
