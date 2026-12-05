@@ -11,6 +11,7 @@ def test_live_map_subscribes_and_unsubscribes_from_controller():
     assert "self._unsubscribe_controller()" in source
     assert "def cleanup(self)" in source
     assert "self.controller.refresh_now()" in source
+    assert "self._cleaned or not self._started" in source
 
 
 def test_window_close_releases_the_live_map_page():
