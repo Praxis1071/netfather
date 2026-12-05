@@ -76,6 +76,8 @@ class NetFatherApplication(Adw.Application):
                 on_complete(True, None)
 
         def failed(error):
+            if enabled and self.network_manager is not None:
+                self.network_manager.stop()
             if not self._shutdown_complete and request == self._presence_request:
                 self.state.discovery.running = False
                 self.state.network.scanning = False
