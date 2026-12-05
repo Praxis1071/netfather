@@ -168,7 +168,7 @@ class MonitoringController:
             if self.running:
                 return
             self._stop.clear()
-            self._refresh.set()
+            self._refresh.clear()
             self._thread = threading.Thread(
                 target=self._run, name="netfather-monitoring", daemon=True
             )
