@@ -1,55 +1,50 @@
-# Flatpak Readiness Audit
+# Flatpak Readiness
 
-**Audit date:** 2026-12-05  
-**Target:** GNOME Platform + GTK4/Libadwaita Flatpak, normal user privileges.
+**Status: not ready.** This document tracks blockers and acceptance evidence. It is not a statement that the current application works inside Flatpak.
 
-This is a technical blocker list, not a claim that Flatpak packaging is complete.
+## Current blockers
 
-## Current blockers found in the main-branch runtime path
-
-| Area | Current implementation | Why it must change |
+| Area | Current state | Required change |
 |---|---|---|
-| Initial network status | `network/interface.py` calls `ip route get 8.8.8.8`, reads `ip addr`, and falls back to a UDP route-selection socket | Depends on a host command and uses an external destination to infer the local route; replace with local route/interface data |
-| Neighbor snapshot | `network/discovery.py` invokes `ip neigh` and `ip -6 neigh` | The Flatpak runtime is not guaranteed to contain the host's iproute2 binary |
-| Live neighbor events | `network/presence.py` launches `ip monitor neigh` | Same host-command dependency; replace with an in-process rtnetlink listener |
-| Active discovery | Scapy Ethernet/ARP raw-socket probe | Not a safe baseline for a sandboxed, unprivileged desktop application; remove from the product path |
-| Deep inventory | Optional Nmap, port/service/OS hints, and privilege elevation | Explicitly outside the product scope; remove implementation and dependency |
-| Hostname enrichment | `getent` subprocess and optional DHCP lease paths | Host command and host filesystem assumptions; keep only sandbox-safe, bounded name evidence if needed |
-| NetworkManager signals | GObject NetworkManager client | Requires NetworkManager availability and a system-bus permission; the app must also work on systems using other network managers |
-| Persistence | SQLAlchemy models and device manager require a MAC address for stable device rows | IP-only observations must be retained; old profile/rule/event/service history is unnecessary for a live monitor |
-| Packaging | No Flatpak manifest, desktop entry, AppStream metainfo or application icon currently exists | A real Flatpak build/install/run pipeline must be added |
-| Dependencies | SQLAlchemy, psutil and Scapy are declared; firewall/monitor/scheduler packages are included in the wheel | Reduce the runtime to the smallest dependency set after replacing the old database/discovery path |
+| Interface/gateway | network/interface.py uses ip route get, ip addr and an external UDP route probe | Use local rtnetlink link/address/default-route data |
+| Neighbor snapshot | Legacy discovery calls ip neigh / ip -6 neigh | Use in-process rtnetlink dumps |
+| Live events | network/presence.py launches ip monitor neigh | Subscribe to NETLINK_ROUTE neighbor multicast |
+| Parser | network/rtnetlink.py has pure decoders and tests | Add socket transport, dump/sequence/error handling and kernel integration tests |
+| Active discovery | Legacy Scapy/raw-socket path remains | Remove from baseline runtime; passive neighbor observations must work without raw sockets |
+| Deep inventory | Nmap/port/service/OS discovery remains in legacy modules | Remove from product and package runtime |
+| Hostname | Legacy getent and lease-file paths remain | Keep only optional sandbox-safe local evidence, or omit hostname |
+| Network manager | NetworkManager-specific observer remains in active startup | Make the product independent of NetworkManager |
+| Persistence | SQLAlchemy/DeviceManager remain in active path | Replace with in-memory IP-capable observation/presence model unless persistence is proven necessary |
+| Distribution | No Flatpak manifest, desktop entry, AppStream metainfo or icon exists | Add reproducible Flatpak build/install/run pipeline |
 
-## Target runtime
+## Target permissions
 
-The desired runtime should use only:
-- Python supplied by the GNOME runtime;
-- GTK4, Libadwaita and PyGObject supplied by the runtime;
-- Python standard-library networking primitives for rtnetlink and local interface state;
-- a small in-memory presence/identity model, unless a concrete user-visible requirement justifies minimal local persistence.
+Start with the minimum:
+- display socket(s) required by the selected runtime;
+- IPC required by GTK desktop integration;
+- --share=network for local network observation.
 
-No runtime dependency on Nmap, Scapy, iproute2 command-line tools, getent, pkexec, nftables, tc, or a system-wide NetworkManager service.
+Do not add host filesystem access, broad system-bus access, device access, root, privileged helpers or raw-device permissions to make legacy code work.
 
-## Flatpak permissions
+## Target runtime dependencies
 
-Start with the smallest permission set:
-- Wayland socket and X11 fallback for display;
-- IPC for GTK desktop integration;
-- network sharing for observing the local network.
+- Python from the GNOME runtime.
+- GTK4, Libadwaita and PyGObject from the runtime.
+- Python standard library for rtnetlink and local data structures.
+- No Scapy, Nmap, iproute2 CLI, getent, pkexec, nftables, tc or NetworkManager service dependency.
 
-Do not request host filesystem access, host command execution, root, raw-device access, broad system-bus access, or privileged helper services. Add a permission only if a tested feature demonstrably needs it and the user-facing behavior cannot be delivered without it.
+Do not remove dependencies until all active imports and tests have been migrated.
 
-## Implementation order
+## Required verification
 
-1. Replace shell-based interface/neighbor reads with in-process rtnetlink.
-2. Replace `ip monitor neigh` with an in-process neighbor event listener.
-3. Remove Scapy/ARP, Nmap/deep-scan, getent/DHCP lease and NetworkManager-only code paths.
-4. Replace SQLAlchemy/device-management history with a minimal in-memory device presence model; support observations without MAC.
-5. Remove legacy GUI pages, policy/firewall/scheduler/monitor modules, obsolete ORM models and configuration.
-6. Remove unused dependencies and reduce the installable Python packages.
-7. Add Flatpak manifest, desktop entry, AppStream metadata and icon.
-8. Build and run inside Flatpak CI; verify Ethernet, Wi-Fi, IPv4, IPv6, network changes, and permission-denied fallback.
+1. Build from a clean checkout using the pinned GNOME Platform/SDK.
+2. Install and launch in a sandbox as an ordinary user.
+3. Confirm start/stop, clean shutdown and no GTK blocking.
+4. Verify Ethernet and Wi-Fi local interface/address/default-route reads.
+5. Verify IPv4 and supported IPv6 neighbor snapshots and multicast events.
+6. Verify link/network changes and stale-device handling.
+7. Verify behavior when a data source is unavailable or denied.
+8. Confirm no host filesystem or broad system-bus permission is required.
+9. Confirm all user-visible data remains local.
 
-## Acceptance
-
-Flatpak is not considered ready until a clean build installs and launches in a sandbox, the user can start/stop monitoring, devices are discovered using only sandbox-available local evidence, and the UI remains responsive without extra privileges.
+Flatpak support may be called ready only after these gates pass in CI and on a real desktop session.
