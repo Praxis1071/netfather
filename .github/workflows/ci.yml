@@ -73,7 +73,7 @@ jobs:
           GTK_A11Y: none
         run: |
           dbus-run-session -- xvfb-run -a .venv/bin/python -m pytest -vv tests/integration/test_gtk_live_monitor.py
-          ADW_DEBUG_HIGH_CONTRAST=1 NETFATHER_SCREENSHOTS=gtk-screenshots/high-contrast dbus-run-session -- xvfb-run -a .venv/bin/python -m pytest -vv tests/integration/test_gtk_workspaces.py
+          ADW_DEBUG_HIGH_CONTRAST=1 NETFATHER_SCREENSHOTS=gtk-screenshots/high-contrast dbus-run-session -- xvfb-run -a .venv/bin/python -m pytest -vv tests/integration/test_gtk_live_monitor.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -96,5 +96,5 @@ jobs:
           flatpak-builder --user --install --force-clean --repo=flatpak-repo build-dir packaging/flatpak/org.praxis1071.NetFather.yml
       - name: Verify GTK imports and NETLINK_ROUTE access in sandbox
         run: |
-          flatpak run --user --command=python3 org.praxis1071.NetFather -c "import gi; gi.require_version('Gtk', '4.0'); gi.require_version('Adw', '1'); from gi.repository import Gtk, Adw; print('GTK/Libadwaita runtime OK')"
+          flatpak run --command=python3 org.praxis1071.NetFather -c "import gi; gi.require_version('Gtk', '4.0'); gi.require_version('Adw', '1'); from gi.repository import Gtk, Adw; print('GTK/Libadwaita runtime OK')"
           flatpak run --user --command=python3 org.praxis1071.NetFather -c "from network.rtnetlink import RtnetlinkClient; s=RtnetlinkClient(timeout=3).get_snapshot(); assert any(x.name == 'lo' for x in s.links); print('NETLINK_ROUTE dump OK')"
