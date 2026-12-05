@@ -527,8 +527,10 @@ class RtnetlinkEventSocket:
             raise RuntimeError("Event socket is not open")
         self._socket.settimeout(timeout)
         try:
-            datagram, _sender = self._socket.recvfrom(self.max_datagram)
+            datagram, sender = self._socket.recvfrom(self.max_datagram)
         except socket.timeout:
+            return ()
+        if sender and sender[0] != 0:
             return ()
         return tuple(
             message
