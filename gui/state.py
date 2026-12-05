@@ -1,4 +1,4 @@
-"""Small UI-safe state shared by the live-monitoring screens."""
+"""Minimal UI-safe network summary shared by the live-monitoring screens."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -7,34 +7,19 @@ from typing import Callable
 
 
 @dataclass(slots=True)
-class DiscoveryState:
-    """Lifecycle and status for the live observation session."""
-
-    running: bool = False
-    scanned: int = 0
-    error: str | None = None
-    status_message: str = "Ready"
-
-
-@dataclass(slots=True)
 class NetworkState:
-    """Current local network summary and observed device counters."""
+    """Current local interface, address and default gateway."""
 
     interface: str | None = None
     local_ip: str | None = None
     gateway: str | None = None
-    online_devices: int = 0
-    known_devices: int = 0
-    scanning: bool = False
-    status_message: str = "Ready"
 
 
 @dataclass(slots=True)
 class ApplicationState:
-    """Central application state with lightweight change notifications."""
+    """Minimal network state with lightweight change notifications."""
 
     network: NetworkState = field(default_factory=NetworkState)
-    discovery: DiscoveryState = field(default_factory=DiscoveryState)
     _listeners: list[Callable[[], None]] = field(default_factory=list, repr=False)
     _listeners_lock: threading.RLock = field(default_factory=threading.RLock, repr=False)
 
