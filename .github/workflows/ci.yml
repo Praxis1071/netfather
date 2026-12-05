@@ -79,3 +79,22 @@ jobs:
         with:
           name: gtk-workspaces
           path: gtk-screenshots/
+
+  flatpak-sandbox:
+    name: Flatpak build and sandbox smoke test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Flatpak tooling
+        run: sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
+      - name: Install pinned GNOME 51 runtime and SDK
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive -y flathub org.gnome.Platform//51 org.gnome.Sdk//51
+      - name: Build and install NetFather
+        run: |
+          flatpak-builder --user --install --force-clean --repo=flatpak-repo build-dir packaging/flatpak/org.praxis1071.NetFather.yml
+      - name: Verify GTK imports and NETLINK_ROUTE access in sandbox
+        run: |
+          flatpak run --user --command=python3 org.praxis1071.NetFather -c "import gi; gi.require_version('Gtk', '4.0'); gi.require_version('Adw', '1'); from gi.repository import Gtk, Adw; print('GTK/Libadwaita runtime OK')"
+          flatpak run --user --command=python3 org.praxis1071.NetFather -c "from network.rtnetlink import RtnetlinkClient; s=RtnetlinkClient(timeout=3).get_snapshot(); assert any(x.name == 'lo' for x in s.links); print('NETLINK_ROUTE dump OK')"
