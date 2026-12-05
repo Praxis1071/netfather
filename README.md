@@ -1,93 +1,83 @@
 # NetFather
 
-**NetFather**, Linux masaüstü için geliştirilen, GTK4 + Libadwaita tabanlı ve Flatpak olarak dağıtılması hedeflenen bir **canlı yerel ağ izleme uygulamasıdır**.
+**NetFather**, Linux masaüstü için geliştirilen, GTK4 + Libadwaita tabanlı, Flatpak olarak dağıtılması hedeflenen **salt-okunur canlı yerel ağ izleme uygulamasıdır**.
 
-NetFather'ın amacı tek ve nettir: kullanıcının bağlı olduğu yerel ağda gözlemlenebilen cihazları bulmak, cihazların durumunu takip etmek ve bunu sade, anlaşılır, canlı bir ağ haritasında göstermek.
+NetFather, Linux kernel üzerinden gözlemlenebilen yerel ağ cihazlarını takip eder ve durumlarını sade, gateway merkezli bir ağ haritasında gösterir.
 
-> **NetFather ağ yönetmez; ağı gözlemler.** Cihazları engellemez, bağlantılarını kesmez/değiştirmez, firewall kuralı uygulamaz, port taramaz ve trafik içeriğini izlemez.
+> **NetFather ağı yönetmez; gözlemler.** Cihazları engellemez, bağlantılarını değiştirmez, firewall kuralı uygulamaz, port taramaz ve trafik içeriğini izlemez.
 
-## Ürün deneyimi
+## Kullanıcı akışı
 
-1. NetFather açılır ve bağlı ağın kısa durumunu gösterir.
+1. Uygulama açılır ve yerel ağ bağlantısının kısa özeti gösterilir.
 2. Kullanıcı **Canlı İzle** düğmesine basar.
-3. Uygulama yerel ağ gözlemini başlatır ve canlı haritayı açar.
-4. Gateway/router haritanın merkezinde, gözlemlenen cihazlar çevresinde görünür.
-5. Kullanıcı bir cihazı seçerek salt-okunur ayrıntılarını inceler.
-6. Kullanıcı izlemeyi istediği zaman durdurur.
+3. Kernel rtnetlink snapshot ve olay takibi başlar.
+4. Gateway haritanın merkezinde, gözlemlenen cihazlar çevresinde görünür.
+5. Cihaz seçilerek IP, MAC, arayüz, komşu durumu ve son görülme bilgileri incelenir.
+6. Kullanıcı izlemeyi durdurabilir.
 
-## Ürün kapsamı
+## Özellikler
 
-### NetFather'ın yapacakları
+- Linux NETLINK_ROUTE üzerinden link, IPv4/IPv6 adres, varsayılan rota ve neighbor verisi.
+- Kernel link/address/route/neighbor multicast olaylarına abonelik.
+- Periyodik snapshot ile olay uzlaştırma ve event queue overrun sonrası toparlanma.
+- Gateway merkezli radyal harita ve erişilebilir cihaz listesi.
+- Çevrimiçi, çevrimdışı ve belirsiz durumları.
+- Neighbor-cache kayıtları MAC olmadan da IP gözlemi olarak tutulur.
+- DHCP adres değişimlerinde aynı ağ bağlamında gözlem devamlılığı.
+- Snapshot kaynağı hata verirse son bilinen durumun korunması.
+- Normal kullanıcı yetkileri; root veya ayrıcalıklı yardımcı servis gerektirmez.
+- Ağ envanteri yerel bellekte tutulur; bulut veya uzaktaki analiz servisi yoktur.
 
-- Etkin yerel ağ arayüzünü, yerel adresi ve varsayılan gateway'i belirlemek.
-- Linux kernel neighbor tablosundan IPv4/IPv6 cihaz gözlemleri toplamak.
-- Desteklenen kernel olaylarıyla cihaz durumunu canlı güncellemek.
-- Yeni gözlemleri, çevrimiçi/çevrimdışı/belirsiz durumlarını ve son görülme zamanını göstermek.
-- Gateway merkezli radyal ağ haritası ve eşdeğer erişilebilir cihaz listesi sunmak.
-- Cihaz IP'si, mevcutsa MAC ve güvenilir kaynaktan gelen hostname gibi bilgileri göstermek.
-- Ağ/arayüz değişikliklerini ve veri kaynağı hatalarını güvenli biçimde ele almak.
+**Keşif sınırı:** Şu anki sürüm kernel neighbor tablosunu gözlemler. Bu, ağdaki her cihazın kendiliğinden bulunacağını garanti etmez; cihazın neighbor tablosunda görünmesi için yerel sistemin o cihazla daha önce iletişim kurmuş olması gerekebilir. Aktif ARP taraması bu temel sürümün parçası değildir.
 
-### Bilinçli olarak yapmayacakları
+## Bilinçli ürün sınırları
 
-- Firewall, nftables, trafik engelleme veya erişim kontrolü.
-- Cihaz engelleme, bağlantı kesme, profil, kural veya zamanlama.
-- Ebeveyn kontrolü ve bant genişliği sınırlama.
-- Port, servis sürümü veya işletim sistemi taraması.
-- Paket yakalama, trafik içeriği inceleme veya ziyaret edilen site takibi.
-- Uzaktan yönetim, bulut hesabı veya uzaktaki analiz servisi.
-- Fiziksel kablolama/L2 topolojisi hakkında kanıtsız iddialar.
+- Firewall, nftables, trafik engelleme veya erişim kontrolü yok.
+- Cihaz engelleme/bağlantı kesme, profil, kural veya zamanlama yok.
+- Ebeveyn kontrolü ve bant genişliği sınırlama yok.
+- Port/servis/OS taraması, Nmap veya paket yakalama yok.
+- Fiziksel kablolama ya da doğrulanmamış L2 topoloji iddiası yok.
+- Uzaktan yönetim, bulut hesabı veya dışarı veri gönderimi yok.
 
-Bu sınırlar yalnızca arayüz kararı değildir; mimari, bağımlılık, test ve paketleme kararlarını da belirler.
-
-## Görsel ve etkileşim ilkeleri
-
-- GTK4 + Libadwaita ile yerel Linux masaüstü deneyimi.
-- Tek ana akış: **Açılış → Canlı İzle → Canlı ağ haritası**.
-- Gateway merkezde; cihazlar deterministik, çakışmayı önleyen halkalarda.
-- Durumlar renk yanında sembol ve metinle de anlatılır.
-- Harita ile erişilebilir cihaz listesi aynı bilgiyi sunar.
-- Cihaz ayrıntıları salt-okunurdur.
-- Animasyonlar yalnızca gerçek olayları vurgular; sürekli dekoratif hareket kullanılmaz.
-- Sistem azaltılmış hareket tercihine ve açık/koyu temaya saygı gösterilir.
-- Bilinmeyen bilgiler tahmin edilmez; açıkça bilinmiyor olarak sunulur.
-
-Haritadaki gateway bağlantı çizgileri, cihazların aynı yerel ağ/gateway çevresinde gözlemlendiğini anlatır. Fiziksel kablo bağlantısı veya doğrulanmış L2 topolojisi anlamına gelmez.
-
-## Teknik yaklaşım
+## Teknik mimari
 
 | Katman | Sorumluluk |
 |---|---|
-| GTK4 / Libadwaita | Açılış ekranı, canlı harita, cihaz listesi ve salt-okunur detay |
-| Monitoring controller | Oturum başlatma/durdurma, olayları uzlaştırma ve snapshot üretimi |
-| rtnetlink | Yerel link, adres, rota ve neighbor verileri |
-| Presence / identity | Gözlem kanıtı, durum geçişi ve cihaz ilişkilendirme |
-| Minimal local state | Yalnızca ürün için gerekli yerel durum; kalıcılık ihtiyacı doğrulanırsa |
+| GTK4 / Libadwaita | Açılış, canlı harita, cihaz listesi ve salt-okunur detay |
+| network/rtnetlink.py | Netlink parser, dump socket ve event socket |
+| network/interface.py | Yerel arayüz, adres ve gateway |
+| network/monitoring.py | Yaşam döngüsü, uzlaştırma, presence grace period ve immutable snapshot |
+| network/topology.py | Snapshot'tan harita görünüm modeli |
+| core/ | Minimal config, localization, logging ve platform yolları |
 
-Hedef çalışma modeli normal kullanıcı yetkileridir. Root, pkexec, host komutu veya raw-socket gerektiren aktif tarama temel işlevin şartı olmayacaktır. Flatpak sandbox sınırları içinde erişilemeyen bilgiler için uygulama izinlerini gelişigüzel genişletmek yerine belirsizliği dürüstçe göstermelidir.
+Runtime bağımlılıkları yalnızca PyGObject ile sınırlandırılmıştır. Kernel iletişimi Python standart kütüphanesindeki Linux netlink socket desteğini kullanır. SQLAlchemy, Scapy, psutil, Nmap, NetworkManager ve iproute2 CLI aktif çalışma zamanı gereksinimi değildir.
 
 ## Geliştirme durumu
 
-Proje ürün dönüşümünün aktif geliştirme aşamasındadır. Mevcut arayüzde tek eylemli açılış akışı ve gateway merkezli radyal harita başlangıcı vardır. Bununla birlikte eski runtime bağımlılıklarının tamamı henüz kaldırılmamıştır.
+**Temel rtnetlink motoru eklendi.**
 
-**Tamamlanan hazırlıklar**
-- Yeni ürün kapsamı ve görsel yön tanımlandı.
-- Mevcut runtime bağımlılıkları ve Flatpak engelleri denetlendi.
-- Saf Python rtnetlink mesaj/attribute parser'ı eklendi.
-- Parser için IPv4/IPv6, route, link ve neighbor testleri eklendi.
+**Tamamlanan**
+- Ürün kapsamı ve tasarım standardı canlı, salt-okunur izlemeye göre düzenlendi.
+- Rtnetlink mesaj/attribute parser'ı ve kernel dump istemcisi eklendi.
+- Link, adres, rota ve neighbor event socket'i eklendi.
+- GTK'dan bağımsız MonitoringController oluşturuldu.
+- Arayüz/gateway tespiti ve passive neighbor snapshot yolu rtnetlink'e geçirildi.
+- GTK canlı haritası yeni controller snapshot'larına bağlandı.
+- Eski firewall, policy, scheduler, ORM, derin tarama ve çok sayfalı yönetim kodu kaynak ağacından çıkarıldı.
+- Runtime paket bağımlılıkları PyGObject'e indirildi.
 
-**Devam eden işler**
-- Gerçek rtnetlink socket dump/event istemcisi.
-- Eski ip komutu ve SQLAlchemy/DeviceManager bağımlılıklarının güvenli değiştirilmesi.
-- Scapy/Nmap ve eski yönetim modüllerinin bağımlılık sırasıyla kaldırılması.
-- UI'nin yeni monitoring controller snapshot'larına bağlanması.
-- Flatpak manifest, desktop entry, AppStream metadata ve uygulama simgesi.
-- Gerçek sandbox, Ethernet/Wi-Fi, IPv4/IPv6 ve ağ değişimi testleri.
+**Devam eden**
+- Güncel CI matrisinin tamamının başarılı olduğunun doğrulanması.
+- CachyOS/Arch üzerinde gerçek Ethernet ve Wi-Fi testi.
+- IPv4/IPv6 olayları, DHCP değişimi, Wi-Fi roaming ve uzun süreli izleme testi.
+- Harita animasyonları, reduced-motion, klavye erişilebilirliği ve yoğun cihaz yerleşimi.
+- Flatpak manifest, desktop entry, AppStream metainfo, ikon ve gerçek sandbox doğrulaması.
 
-**Önemli:** Flatpak paketi henüz hazır değildir. Rtnetlink parser'ının bulunması, canlı kernel socket erişiminin veya Flatpak sandbox uyumluluğunun doğrulandığı anlamına gelmez. Tamamlanmış kabul edilen her aşama test ve CI kanıtıyla desteklenmelidir.
+Flatpak paketi henüz hazır değildir. Host üzerinde çalışan rtnetlink kodu, Flatpak sandbox içinde de çalıştığının kanıtı değildir.
 
 ## Geliştirme ortamı
 
-Linux üzerinde Python 3.12+ ve GTK4/Libadwaita geliştirme bağımlılıkları gerekir. Debian/Ubuntu tabanlı sistemlerde örnek:
+Debian/Ubuntu tabanlı sistemlerde GTK/PyGObject bağımlılıkları:
 
     sudo apt install python3 python3-venv python3-dev python3-gi python3-gi-cairo \
       gir1.2-gtk-4.0 gir1.2-adw-1 libcairo2-dev pkg-config
@@ -104,25 +94,21 @@ Fish:
 
     source .venv/bin/activate.fish
 
-Uygulamayı geliştirme ortamında başlatmak için:
+Uygulamayı başlat:
 
     netfather
 
 PyGObject sistem paketleriyle sağlanır; bu nedenle sanal ortam --system-site-packages ile oluşturulur.
 
-## Proje belgeleri
+## Belgeler
 
-- [ROADMAP.md](ROADMAP.md) — tek geçerli ürün yol haritası.
-- [design.md](design.md) — görsel ve etkileşim standardı.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — hedef mimari ve geçiş durumu.
-- [docs/DEPENDENCY-AUDIT.md](docs/DEPENDENCY-AUDIT.md) — mevcut runtime bağımlılık denetimi.
-- [docs/FLATPAK-READINESS.md](docs/FLATPAK-READINESS.md) — sandbox engelleri ve kabul ölçütleri.
-- [CHANGELOG.md](CHANGELOG.md) — sürüm değişiklikleri.
+- [ROADMAP.md](ROADMAP.md) — güncel geliştirme sırası ve kabul ölçütleri.
+- [design.md](design.md) — görsel/etkileşim standardı.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — runtime mimarisi.
+- [docs/DEPENDENCY-AUDIT.md](docs/DEPENDENCY-AUDIT.md) — eski runtime'ın temizlenme durumu.
+- [docs/FLATPAK-READINESS.md](docs/FLATPAK-READINESS.md) — Flatpak engelleri ve doğrulama listesi.
 - [SECURITY.md](SECURITY.md) — güvenlik ve gizlilik yaklaşımı.
-
-## Katkı ve hata bildirimi
-
-Hata bildirimlerinde Linux dağıtımını, kernel sürümünü, NetFather commit'ini ve ilgili hata çıktısını paylaşın. Gerçek ağ envanteri, MAC/IP adresleri, hostname veya logları herkese açık issue'lara koymadan önce anonimleştirin.
+- [CHANGELOG.md](CHANGELOG.md) — değişiklik geçmişi.
 
 ## Lisans
 
