@@ -8,7 +8,6 @@ from models.network_evidence import AddressEvidence
 from core.operations import run_process
 from core.database import Database
 from manager.device_manager import DeviceManager
-from manager.policy_engine import PolicyEngine
 from network.interface import get_network_status
 
 @dataclass(frozen=True)
@@ -21,6 +20,11 @@ class TopologyNode:
     allowed: bool = True
     detail: str = ""
     evidence: str = "unknown"
+    mac: str | None = None
+    hostname: str | None = None
+    vendor: str | None = None
+    interface: str | None = None
+    last_seen: object | None = None
 
 @dataclass(frozen=True)
 class TopologyEdge:
@@ -76,7 +80,6 @@ def build_topology(db: Database) -> NetworkTopology:
         parent = names.get(link.get("link_index"))
         if parent and kind == "vlan":
             topology.edges.append(TopologyEdge(f"interface:{parent}", f"interface:{name}", evidence="observed", detail="VLAN parent"))
-    policies = {p.mac: p for p in PolicyEngine(db).evaluate_all()}
     with db.session() as session:
         paths = list(session.scalars(select(AddressEvidence)))
         by_device = {}
@@ -84,13 +87,14 @@ def build_topology(db: Database) -> NetworkTopology:
             by_device.setdefault(path.device_id, []).append(path)
     devices = DeviceManager(db).list_devices()
     for device in devices:
-        policy = policies.get(device.mac)
         key = f"device:{device.mac}"
-        detail = policy.reason if policy else "default-allow"
-        if device.identity_conflict:
-            detail += "; identity conflict; enforcement excluded"
-        topology.nodes.append(TopologyNode(key, device.name, device.device_type or "device", device.ip,
-            bool(device.online), policy.allowed if policy else True, detail, "observed"))
+        interfaces = sorted({path.interface for path in by_device.get(device.id, []) if path.interface})
+        topology.nodes.append(TopologyNode(
+            key, device.name, device.device_type or "device", device.ip,
+            bool(device.online), True, device.vendor or "", "observed",
+            mac=device.mac, hostname=device.hostname, vendor=device.vendor,
+            interface=interfaces[0] if interfaces else None, last_seen=device.last_seen,
+        ))
         interfaces = {path.interface for path in by_device.get(device.id, []) if path.interface in known}
         for interface in sorted(interfaces):
             topology.edges.append(TopologyEdge(f"interface:{interface}", key, "up" if device.online else "down",
