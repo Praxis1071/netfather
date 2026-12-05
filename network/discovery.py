@@ -13,6 +13,7 @@ from core.logger import get_logger
 from network.device import lookup_vendor
 from network.identity import DeviceObservation
 from network.interface import get_network_status
+from network.rtnetlink import NUD_FAILED, NUD_INCOMPLETE, RtnetlinkClient
 from network.presence import neighbor_state
 from core.operations import CancellationToken, run_process
 
@@ -132,16 +133,28 @@ def _parse_ip_neigh_output(raw_output: str) -> list[DiscoveredHost]:
     return _dedupe(hosts)
 
 def _scan_linux(timeout_seconds: int, token: CancellationToken | None = None) -> list[DiscoveredHost]:
-    ip_binary = shutil.which("ip")
-    if ip_binary is None:
-        raise DiscoveryError("Passive discovery unavailable: iproute2 is not installed.")
-    outputs: list[str] = []
-    for args in ((ip_binary, "neigh"), (ip_binary, "-6", "neigh")):
-        raw = _run_process(list(args), timeout_seconds, token) if token else _run_process(list(args), timeout_seconds)
-        if raw is None:
-            raise DiscoveryError(f"Passive discovery failed: {' '.join(args)}.")
-        outputs.append(raw)
-    return _dedupe(_parse_ip_neigh_output("\n".join(outputs)))
+    """Read the kernel IPv4/IPv6 neighbor table without host subprocesses."""
+    if token:
+        token.check()
+    try:
+        snapshot = RtnetlinkClient(timeout=max(0.5, float(timeout_seconds))).get_snapshot()
+    except (OSError, ValueError) as exc:
+        raise DiscoveryError(f"Passive rtnetlink discovery failed: {exc}") from exc
+    if token:
+        token.check()
+    hosts = [
+        DiscoveredHost(
+            ip=neighbor.address,
+            interface=neighbor.interface,
+            mac=_valid_mac_or_none(neighbor.mac),
+            state=neighbor.state_name,
+            source="passive",
+        )
+        for neighbor in snapshot.neighbors
+        if not neighbor.deleted and not neighbor.state & (NUD_FAILED | NUD_INCOMPLETE)
+        and not _is_meaningless_address(neighbor.address)
+    ]
+    return _dedupe(hosts)
 
 def infer_local_subnet() -> str | None:
     status = get_network_status()
@@ -294,7 +307,7 @@ def scan_network_report(
         complete = complete and not deep_warnings
     stage("enrichment")
     from network.enrichment import enrich_leases, resolve_local_name
-    warnings.extend(enrich_leases(hosts, lease_paths))
+    if lease_paths is not None:\n        warnings.extend(enrich_leases(hosts, lease_paths))
     try:
         if hostname_resolution:
             for host in hosts:
