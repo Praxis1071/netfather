@@ -240,3 +240,58 @@ def test_event_stream_failure_falls_back_and_reconciles_immediately():
         assert controller.snapshot is not None
     finally:
         controller.stop()
+
+
+def test_reconciliation_includes_only_the_selected_local_interface():
+    from network.rtnetlink import AddressInfo, LinkInfo, RouteInfo
+
+    snapshot = NetlinkSnapshot(
+        links=(
+            LinkInfo(2, "eth0", 1, 1, True),
+            LinkInfo(3, "wlan0", 1, 1, True),
+        ),
+        addresses=(
+            AddressInfo(AF_INET, 2, "eth0", "10.10.0.2", 24, 0),
+            AddressInfo(AF_INET, 3, "wlan0", "192.168.1.2", 24, 0),
+        ),
+        routes=(
+            RouteInfo(AF_INET, 3, "wlan0", "0.0.0.0/0", "192.168.1.1",
+                      "192.168.1.2", 0, 254, 10, True),
+        ),
+        neighbors=(
+            _neighbor("192.168.1.20", NUD_REACHABLE),
+            NeighborInfo(AF_INET, 2, "eth0", "10.10.0.20",
+                         "aa:bb:cc:dd:ee:20", NUD_REACHABLE, "REACHABLE", False),
+        ),
+    )
+
+    class FakeClient:
+        def get_snapshot(self):
+            return snapshot
+
+    controller = MonitoringController(client_factory=FakeClient)
+    controller._reconcile()
+
+    assert controller.snapshot.network.interface == "wlan0"
+    assert len(controller.snapshot.devices) == 1
+    assert controller.snapshot.devices[0].ip == "192.168.1.20"
+
+
+def test_neighbor_event_resolves_interface_name_before_filtering():
+    from network.rtnetlink import NetlinkMessage, RTM_NEWNEIGH
+
+    controller = MonitoringController()
+    controller._active_interface = "wlan0"
+    controller._interface_names = {3: "wlan0"}
+    fixed = __import__("struct").pack("=BBHiHBB", AF_INET, 0, 0, 3,
+                                       NUD_REACHABLE, 0, 0)
+    attr_value = __import__("socket").inet_pton(AF_INET, "192.168.1.25")
+    attr = __import__("struct").pack("=HH", 4 + len(attr_value), 1) + attr_value
+    attr += b"\\0" * ((-len(attr)) % 4)
+    payload = fixed + attr
+    message = NetlinkMessage(16 + len(payload), RTM_NEWNEIGH, 0, 0, 0, payload)
+
+    controller._handle_event(message)
+
+    assert len(controller._records) == 1
+    assert next(iter(controller._records.values())).interface == "wlan0"
