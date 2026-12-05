@@ -41,5 +41,6 @@
   "{v0} devices observed": "{v0} devices observed",
   "Device {v0}": "Device {v0}",
   "ROUTER": "ROUTER",
-  "GATEWAY": "GATEWAY"
+  "GATEWAY": "GATEWAY",
+  "Unknown device": "Unknown device"
 }
