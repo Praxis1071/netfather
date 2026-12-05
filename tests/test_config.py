@@ -56,10 +56,15 @@ def test_invalid_values_raise(tmp_path: Path, isolated_data_dir: Path) -> None:
         config_module.load_config(path)
 
 
-@pytest.mark.parametrize("language", ["az", "de"])
-def test_unsupported_ui_language_is_rejected(tmp_path, isolated_data_dir, language):
+def test_legacy_azerbaijani_preference_migrates_to_system_locale(tmp_path, isolated_data_dir):
     path = tmp_path / "config.toml"
-    path.write_text(f'[ui]\nlanguage = "{language}"\n', encoding="utf-8")
+    path.write_text('[ui]\nlanguage = "az"\n', encoding="utf-8")
+    assert config_module.load_config(path).ui.language == "system"
+
+
+def test_unsupported_ui_language_is_rejected(tmp_path, isolated_data_dir):
+    path = tmp_path / "config.toml"
+    path.write_text('[ui]\nlanguage = "de"\n', encoding="utf-8")
     with pytest.raises(ConfigError):
         config_module.load_config(path)
 

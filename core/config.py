@@ -97,6 +97,11 @@ def _build_config(raw: dict[str, Any], path: Path) -> Config:
         # Migrate the two useful timing values from pre-monitoring config files.
         legacy = raw.get("discovery", {})
         monitoring = raw.get("monitoring", {})
+        ui_values = dict(raw.get("ui", {}))
+        # Older releases exposed Azerbaijani; migrate that preference to the
+        # system locale instead of preventing the application from starting.
+        if ui_values.get("language") == "az":
+            ui_values["language"] = "system"
         return Config(
             general=GeneralConfig(**raw.get("general", {})),
             logging=LoggingConfig(**raw.get("logging", {})),
@@ -108,7 +113,7 @@ def _build_config(raw: dict[str, Any], path: Path) -> Config:
                     "offline_after_seconds", legacy.get("offline_after_seconds", 45)
                 ),
             ),
-            ui=UIConfig(**raw.get("ui", {})),
+            ui=UIConfig(**ui_values),
             config_path=path,
         )
     except (TypeError, ValueError) as exc:
