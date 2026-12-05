@@ -14,7 +14,7 @@ def platform_name(_platform_name: str | None = None) -> str:
 
 
 def get_platform_info(_platform_name: str | None = None) -> dict[str, str]:
-    return {"family": PLATFORM, "system": "Linux", "release": platform.release(), "machine": platform.machine() or "unknown-arch", "network_backend": "iproute2"}
+    return {"family": PLATFORM, "system": "Linux", "release": platform.release(), "machine": platform.machine() or "unknown-arch", "network_backend": "rtnetlink"}
 
 
 def default_config_home(_platform_name: str | None = None, environ: Mapping[str, str] | None = None, home: Path | None = None) -> Path:
