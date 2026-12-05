@@ -14,29 +14,24 @@ from gi.repository import Adw, GLib, Gtk
 from core.config import load_config
 from core.i18n import set_language, tr
 from gui.theme import ThemeController
-from core.database import Database
 from gui.state import ApplicationState
 from gui.tasks import BackgroundTaskRunner
 from gui.window import NetFatherWindow
-from network.live_presence import LivePresenceService
-from network.network_manager import NetworkManagerObserver
 from network.interface import get_network_status
+from network.monitoring import MonitoringController, MonitoringSnapshot
 
 
 class NetFatherApplication(Adw.Application):
-    """Own application-wide services while keeping pages view-focused."""
+    """Own the GTK-independent live monitor and its desktop presentation."""
 
     def __init__(self) -> None:
         super().__init__(application_id="org.praxis1071.NetFather")
         self.config = None
-        self.database = None
         self.state = ApplicationState()
         self.tasks = BackgroundTaskRunner()
-        self.live_presence: LivePresenceService | None = None
+        self.monitoring: MonitoringController | None = None
         self.theme: ThemeController | None = None
         self._shutdown_complete = False
-        self.network_manager = None
-        self._unsubscribe_events = None
         self._presence_control_lock = threading.Lock()
         self._presence_request = 0
         self.connect("shutdown", self._on_shutdown)
@@ -47,42 +42,41 @@ class NetFatherApplication(Adw.Application):
         self.theme.apply(self.config.ui.theme)
 
     def set_live_presence(self, enabled: bool, on_complete=None) -> None:
-        """Start or stop local presence monitoring without blocking GTK."""
+        """Start or stop kernel observation outside the GTK main thread."""
         self._presence_request += 1
         request = self._presence_request
-        if enabled:
-            if self.network_manager is not None:
-                self.network_manager.start()
-        elif self.network_manager is not None:
-            self.network_manager.stop()
 
         def work():
             with self._presence_control_lock:
                 if self._shutdown_complete or request != self._presence_request:
                     return False
+                if self.monitoring is None:
+                    raise RuntimeError("Monitoring controller is not initialized")
                 if enabled:
-                    self.live_presence.start()
-                else:
-                    self.live_presence.stop()
-                return True
+                    self.monitoring.start()
+                    return True
+                self.monitoring.stop()
+                return False
 
         def succeeded(active):
             if self._shutdown_complete or request != self._presence_request:
                 return
-            self.state.discovery.running = bool(active and enabled)
-            self.state.network.scanning = self.state.discovery.running
-            self.state.network.status_message = tr("Live monitoring is active.") if enabled else tr("Monitoring stopped.")
+            self.state.discovery.running = bool(active)
+            self.state.network.scanning = bool(active)
+            self.state.network.status_message = (
+                tr("Live monitoring is active.") if active else tr("Monitoring stopped.")
+            )
             self.state.notify_changed()
             if on_complete is not None:
                 on_complete(True, None)
 
         def failed(error):
-            if enabled and self.network_manager is not None:
-                self.network_manager.stop()
             if not self._shutdown_complete and request == self._presence_request:
                 self.state.discovery.running = False
                 self.state.network.scanning = False
-                self.state.network.status_message = tr("Unable to start live monitoring: {error}", error=error)
+                self.state.network.status_message = tr(
+                    "Unable to start live monitoring: {error}", error=error
+                )
                 self.state.notify_changed()
                 if on_complete is not None:
                     on_complete(False, error)
@@ -102,16 +96,25 @@ class NetFatherApplication(Adw.Application):
         )
         self.state.notify_changed()
 
-    def _on_live_reconciled(self, snapshot: object) -> None:
+    def _on_monitoring_snapshot(self, snapshot: MonitoringSnapshot) -> None:
         def apply_state() -> bool:
             if self._shutdown_complete:
                 return GLib.SOURCE_REMOVE
-            self.state.discovery.scanned = getattr(snapshot, "scanned", 0)
-            self.state.discovery.identities = getattr(snapshot, "identities", ())
-            self.state.discovery.error = getattr(snapshot, "error", None)
-            self.state.discovery.status_message = (
-                tr('Live network update: {v0} new, {v1} updated, {v2} offline.', v0=getattr(snapshot, 'new_devices', 0), v1=getattr(snapshot, 'updated_devices', 0), v2=getattr(snapshot, 'offline_devices', 0))
-            )
+            self.state.network.interface = snapshot.network.interface
+            self.state.network.local_ip = snapshot.network.local_ip
+            self.state.network.gateway = snapshot.network.gateway
+            self.state.network.online_devices = snapshot.online_count
+            self.state.network.known_devices = len(snapshot.devices)
+            self.state.discovery.scanned = len(snapshot.devices)
+            self.state.discovery.error = snapshot.error
+            if snapshot.error:
+                self.state.network.status_message = tr(
+                    "Network observation temporarily unavailable."
+                )
+            else:
+                self.state.network.status_message = tr(
+                    "{v0} devices observed", v0=len(snapshot.devices)
+                )
             self.state.notify_changed()
             return GLib.SOURCE_REMOVE
 
@@ -123,22 +126,13 @@ class NetFatherApplication(Adw.Application):
             set_language(self.config.ui.language)
             self.state.discovery.status_message = tr("Ready")
             self.state.network.status_message = tr("Ready")
-            self.database = Database(self.config.database_path)
-            self.database.init_db()
-            self._unsubscribe_events = self.database.events.subscribe(
-                lambda _event: self.state.notify_changed(),
-                dispatcher=lambda callback: GLib.idle_add(lambda: (callback(), GLib.SOURCE_REMOVE)[1]),
-            )
-            self.live_presence = LivePresenceService(
-                self.database,
+            self.monitoring = MonitoringController(
                 interval_seconds=self.config.discovery.live_presence_interval_seconds,
-                auto_register=self.config.discovery.auto_register,
                 offline_after_seconds=self.config.discovery.offline_after_seconds,
-                on_reconciled=self._on_live_reconciled,
+                on_snapshot=self._on_monitoring_snapshot,
             )
-            # Monitoring is deliberately user-initiated from the landing screen.
-            self.network_manager = NetworkManagerObserver(self.live_presence.request_reconcile)
-            # Detect the active local connection off the GTK thread for the landing screen.
+            # Read the active local connection for the landing screen without
+            # starting monitoring or probing an external address.
             self.tasks.submit(get_network_status, self._on_network_status, lambda _error: None)
 
         self._load_css()
@@ -147,9 +141,8 @@ class NetFatherApplication(Adw.Application):
             window = NetFatherWindow(
                 self,
                 self.config,
-                self.database,
+                self.monitoring,
                 state=self.state,
-                tasks=self.tasks,
             )
         window.present()
 
@@ -158,18 +151,12 @@ class NetFatherApplication(Adw.Application):
         if self._shutdown_complete:
             return
         self._shutdown_complete = True
-        if self.network_manager is not None:
-            self.network_manager.stop()
-        if self._unsubscribe_events is not None:
-            self._unsubscribe_events()
-        if self.live_presence is not None:
+        if self.monitoring is not None:
             with self._presence_control_lock:
-                self.live_presence.stop()
+                self.monitoring.stop()
         self.tasks.shutdown()
         if self.theme is not None:
             self.theme.cleanup()
-        if self.database is not None:
-            self.database.close()
 
 
 def main() -> int:
