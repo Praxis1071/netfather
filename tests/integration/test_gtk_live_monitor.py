@@ -1,4 +1,4 @@
-"""GTK integration checks for the two-screen live-monitoring workflow."""
+""""GTK integration checks for the two-screen live-monitoring workflow."""
 from __future__ import annotations
 
 import os
@@ -59,11 +59,11 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
     settings = Gtk.Settings.get_default()
     animations_before = settings.get_property("gtk-enable-animations")
     set_language(language)
-    # GApplication exports its application object at a D-Bus path derived
-    # from this ID. Each parameterized case therefore needs its own ID.
+    # Every case needs a unique, valid D-Bus application ID. Components must
+    # not start with digits, so prefix the width with "w".
     app = Adw.Application(
         application_id=(
-            f"org.praxis1071.NetFather.FlowTest.{language}.{theme}.{width}"
+            f"org.praxis1071.netfather.flowtest.{language}.{theme}.w{width}"
         ),
         flags=Gio.ApplicationFlags.NON_UNIQUE,
     )
