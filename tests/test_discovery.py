@@ -163,9 +163,12 @@ def test_periodic_worker_runs_plan_off_caller_thread_and_stops_cleanly():
 
     def fake_probe(local_ip, targets, *, stop_event):
         assert local_ip == "192.0.2.1"
-        assert targets == ("192.0.2.2", "192.0.2.3")
+        assert targets == (
+            "192.0.2.2", "192.0.2.3", "192.0.2.4",
+            "192.0.2.5", "192.0.2.6",
+        )
         assert threading.current_thread() is not caller_thread
-        return ProbeSummary(("192.0.2.2",), attempted=2)
+        return ProbeSummary(("192.0.2.2",), attempted=5)
 
     def on_result(token, summary, error):
         results.append((token, summary, error))
@@ -181,7 +184,7 @@ def test_periodic_worker_runs_plan_off_caller_thread_and_stops_cleanly():
 
     assert worker._context is None
     assert results == [
-        (("wlan0", 4), ProbeSummary(("192.0.2.2",), attempted=2), None)
+        (("wlan0", 4), ProbeSummary(("192.0.2.2",), attempted=5), None)
     ]
     assert not worker.running
 
