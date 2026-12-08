@@ -96,5 +96,25 @@ jobs:
           flatpak run --user --command=python3 org.praxis1071.NetFather -c "import gi; gi.require_version('Gtk', '4.0'); gi.require_version('Adw', '1'); from gi.repository import Gtk, Adw; print('GTK/Libadwaita runtime OK')"
           flatpak run --user --command=python3 org.praxis1071.NetFather -c "from network.rtnetlink import RtnetlinkClient; s=RtnetlinkClient(timeout=3).get_snapshot(); assert any(x.name == 'lo' for x in s.links); print('NETLINK_ROUTE dump OK')"
           flatpak run --user --command=python3 org.praxis1071.NetFather -c "from network.rtnetlink import RtnetlinkEventSocket; m=RtnetlinkEventSocket(); m.open(); m.receive(timeout=0.2); m.close(); print('NETLINK_ROUTE multicast subscription OK')"
+          flatpak run --user --command=python3 org.praxis1071.NetFather <<'PY'
+          import time
+          from network.monitoring import MonitoringController
+
+          controller = MonitoringController(interval_seconds=60)
+          controller.start()
+          try:
+              deadline = time.monotonic() + 3
+              while controller.snapshot is None and time.monotonic() < deadline:
+                  time.sleep(0.01)
+              snapshot = controller.snapshot
+              assert snapshot is not None, "controller did not publish a live kernel snapshot"
+              assert snapshot.event_monitoring, "controller did not retain NETLINK_ROUTE event subscription"
+              print("MonitoringController live kernel snapshot and event subscription OK")
+          finally:
+              controller.stop()
+          assert not controller.running
+          assert controller.snapshot is None
+          print("MonitoringController real-kernel start/stop lifecycle OK")
+          PY
           dbus-run-session -- xvfb-run -a flatpak run --user --command=python3 org.praxis1071.NetFather -c "import time; from gi.repository import GLib; from gui.app import NetFatherApplication; app=NetFatherApplication(); assert app.register(None); app.activate(); ctx=GLib.MainContext.default(); deadline=time.monotonic()+1.0; exec('while time.monotonic() < deadline:\\n while ctx.pending(): ctx.iteration(False)\\n time.sleep(0.01)'); app.quit(); print('NetFather GTK application launch OK')"
           flatpak uninstall --user --noninteractive -y org.praxis1071.NetFather
