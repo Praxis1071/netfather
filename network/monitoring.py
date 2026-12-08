@@ -516,7 +516,7 @@ class MonitoringController:
                 self._discovery_warning = tr("IPv4 discovery skipped: subnet exceeds the safe target limit.")
                 changed = True
             else:
-                self._discovery_warning = None
+                self._discovery_warning = "; ".join(summary.warnings) if summary.warnings else None
                 now = time.monotonic()
                 for address in summary.responsive:
                     self._apply_probe_result(address, now)

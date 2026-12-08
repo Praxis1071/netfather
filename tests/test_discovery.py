@@ -6,6 +6,7 @@ from network.discovery import (
     DEFAULT_MAX_TARGETS,
     IPv4DiscoveryWorker,
     ProbeSummary,
+    ServiceDiscoverySummary,
     plan_ipv4_discovery,
 )
 
@@ -175,7 +176,8 @@ def test_periodic_worker_runs_plan_off_caller_thread_and_stops_cleanly():
         finished.set()
 
     worker = IPv4DiscoveryWorker(
-        on_result, interval_seconds=60, probe_runner=fake_probe
+        on_result, interval_seconds=60, probe_runner=fake_probe,
+        service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
     )
     worker.set_context("192.0.2.1", 29, None, token=("wlan0", 4))
     worker.start()
@@ -208,6 +210,7 @@ def test_periodic_worker_cancels_old_context_and_ignores_its_results():
         lambda token, summary, error: delivered.append((token, summary, error)),
         interval_seconds=60,
         probe_runner=fake_probe,
+        service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
     )
     worker.set_context("192.0.2.1", 29, None, token="old")
     worker.start()

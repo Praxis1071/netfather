@@ -15,6 +15,8 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
+from network.protocol_discovery import ServiceDiscoverySummary, discover_ipv4_services
+
 
 DEFAULT_MAX_TARGETS = 4096
 DEFAULT_PROBE_TIMEOUT = 0.8
@@ -44,6 +46,7 @@ class ProbeSummary:
     responsive: tuple[str, ...]
     attempted: int
     cancelled: bool = False
+    warnings: tuple[str, ...] = ()
 
 
 class ProbeUnavailable(OSError):
@@ -263,12 +266,14 @@ class IPv4DiscoveryWorker:
         *,
         interval_seconds: float = 30.0,
         probe_runner: Callable = probe_ipv4_targets,
+        service_runner: Callable = discover_ipv4_services,
     ) -> None:
         if interval_seconds <= 0:
             raise ValueError("discovery interval must be positive")
         self.on_result = on_result
         self.interval_seconds = interval_seconds
         self.probe_runner = probe_runner
+        self.service_runner = service_runner
         self._lock = threading.RLock()
         self._context: tuple[str, int, str | None, object] | None = None
         self._wake = threading.Event()
@@ -337,17 +342,76 @@ class IPv4DiscoveryWorker:
             local_ip, prefix_length, gateway, token = context
             try:
                 plan = plan_ipv4_discovery(local_ip, prefix_length, gateway)
+                warnings: list[str] = []
+                addresses: set[str] = set()
+                attempted = 0
+
                 if not plan.enabled:
-                    self.on_result(token, None, plan.skipped_reason)
-                else:
-                    summary = self.probe_runner(
-                        local_ip, plan.targets, stop_event=cancel
+                    warnings.append(
+                        "IPv4 address sweep skipped: " + (plan.skipped_reason or "unsupported network")
                     )
-                    if not summary.cancelled and not cancel.is_set() and not self._stop.is_set():
+
+                # Standard multicast discovery runs even when an address-by-address
+                # sweep is too large or the ICMP ping socket is unavailable.
+                try:
+                    services: ServiceDiscoverySummary = self.service_runner(
+                        local_ip, prefix_length, stop_event=cancel
+                    )
+                    addresses.update(services.addresses)
+                    warnings.extend(services.warnings)
+                except (OSError, ValueError) as exc:
+                    warnings.append(f"Local service discovery unavailable: {exc}")
+
+                if addresses or warnings:
+                    with self._lock:
+                        current = self._context
+                    if current == context and not cancel.is_set() and not self._stop.is_set():
+                        self.on_result(
+                            token,
+                            ProbeSummary(
+                                responsive=tuple(sorted(
+                                    addresses,
+                                    key=lambda value: (
+                                        ipaddress.ip_address(value).version,
+                                        int(ipaddress.ip_address(value)),
+                                    ),
+                                )),
+                                attempted=0,
+                                warnings=tuple(warnings),
+                            ),
+                            None,
+                        )
+
+                if plan.enabled and not cancel.is_set() and not self._stop.is_set():
+                    try:
+                        probe_summary = self.probe_runner(
+                            local_ip, plan.targets, stop_event=cancel
+                        )
+                        attempted = probe_summary.attempted
+                        addresses.update(probe_summary.responsive)
+                        warnings.extend(probe_summary.warnings)
+                    except (OSError, ValueError) as exc:
+                        warnings.append(f"ICMP probing unavailable: {exc}")
+
+                    if not cancel.is_set() and not self._stop.is_set():
                         with self._lock:
                             current = self._context
                         if current == context:
-                            self.on_result(token, summary, None)
+                            self.on_result(
+                                token,
+                                ProbeSummary(
+                                    responsive=tuple(sorted(
+                                        addresses,
+                                        key=lambda value: (
+                                            ipaddress.ip_address(value).version,
+                                            int(ipaddress.ip_address(value)),
+                                        ),
+                                    )),
+                                    attempted=attempted,
+                                    warnings=tuple(dict.fromkeys(warnings)),
+                                ),
+                                None,
+                            )
             except (OSError, ValueError) as exc:
                 if not cancel.is_set() and not self._stop.is_set():
                     with self._lock:
