@@ -502,3 +502,21 @@ Mimari kararı:
 - IPv6 aktif keşif, IPv4 probe diliminden sonra ayrı tasarım/gerçek ağ doğrulamasıyla ele alınacak.
 
 Bu kayıt yalnızca kapsam ve mimari kararını belgeler; henüz aktif probe runtime kodu eklenmiş değildir.
+
+### Aktif keşif geliştirme kaydı 1 — sınırlı IPv4 hedef planlayıcısı
+
+- Kullanıcı 2026-12-08 tarihinde NetFather'ın yerel ağdaki cihazları arka planda sürekli keşfetmesini istedi. Ürün kapsamı pasif neighbor izlemesinden kontrollü aktif LAN keşfine genişletildi.
+- Araştırma: Linux ping socket yetkisi `ping_group_range` sysctl ayarına bağlıdır; tüm dağıtımlarda ayrıcalıksız ICMP garantisi yoktur. Bu nedenle root/raw socket varsayımı yapılmayacak ve socket yeteneği runtime'da sınanacaktır.
+- IPv4 keşif hedefleri yalnızca aktif arayüzün on-link subnet'inden üretilecek. Network/broadcast, yerel IP ve aynı subnet içindeki gateway atlanacak.
+- Güvenlik: subnet büyüklüğü varsayılan 4096 adresle sınırlandı. Daha büyük ağlar kısmi taramayla yanlış envanter sunmamak için tamamen reddedilir. Bu modül henüz paket göndermez.
+- Değişen dosyalar: `network/discovery.py`, `tests/test_discovery.py`.
+- Kod commit'leri: `854929f5776c519471756dd28fad321349f7b4ad`, `6a84c3475223057d8847b5696ba93024ef43d96c`.
+- CI: https://github.com/Praxis1071/netfather/actions/runs/48032410347 — bu kayıt sırasında devam ediyor; tam sonuç alınmadan başarılı sayılmayacak.
+- Sınır: Bu adım yalnızca güvenli IPv4 hedef planlamasını kapsar. ICMP probe transport, sürekli arka plan döngüsü, presence entegrasyonu, IPv6 stratejisi ve gerçek CachyOS/Flatpak testleri henüz uygulanmadı.
+- Kaynaklar:
+  - https://docs.kernel.org/networking/ip-sysctl.html
+  - https://man7.org/linux/man-pages/man7/icmp.7.html
+  - https://github.com/torvalds/linux/blob/master/net/ipv4/ping.c
+  - https://man7.org/linux/man-pages/man8/ping.8.html
+  - https://www.rfc-editor.org/rfc/rfc4861
+  - https://docs.flatpak.org/en/latest/sandbox-permissions.html
