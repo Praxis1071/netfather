@@ -8,6 +8,9 @@ from core.logger import get_logger
 from network.rtnetlink import (
     AF_INET,
     AF_INET6,
+    IFA_F_DADFAILED,
+    IFA_F_DEPRECATED,
+    IFA_F_TENTATIVE,
     NetlinkDecodeError,
     NetlinkSnapshot,
     RtnetlinkClient,
@@ -33,7 +36,7 @@ def _read_snapshot() -> NetlinkSnapshot | None:
         return None
 
 
-def _usable_address(value: str, family: int) -> bool:
+def _usable_address(value: str, family: int, flags: int = 0) -> bool:
     try:
         address = ipaddress.ip_address(value)
     except ValueError:
@@ -41,6 +44,8 @@ def _usable_address(value: str, family: int) -> bool:
     if family == AF_INET and not isinstance(address, ipaddress.IPv4Address):
         return False
     if family == AF_INET6 and not isinstance(address, ipaddress.IPv6Address):
+        return False
+    if flags & (IFA_F_TENTATIVE | IFA_F_DADFAILED):
         return False
     return not (
         address.is_loopback
@@ -67,11 +72,12 @@ def _network_status_from_snapshot(snapshot: NetlinkSnapshot) -> NetworkStatus:
                 address for address in snapshot.addresses
                 if address.family == family
                 and address.interface_index == route.interface_index
-                and _usable_address(address.address, family)
+                and _usable_address(address.address, family, address.flags)
             ]
             selected = next(
                 (address for address in candidates if address.address == route.preferred_source),
-                candidates[0] if candidates else None,
+                min(candidates, key=lambda item: bool(item.flags & IFA_F_DEPRECATED))
+                if candidates else None,
             )
             if selected is None:
                 continue
@@ -91,7 +97,7 @@ def _network_status_from_snapshot(snapshot: NetlinkSnapshot) -> NetworkStatus:
         for address in snapshot.addresses:
             if address.family != family or address.interface_index not in links:
                 continue
-            if not _usable_address(address.address, family):
+            if not _usable_address(address.address, family, address.flags):
                 continue
             network = ipaddress.ip_interface(
                 f"{address.address}/{address.prefix_length}"
@@ -124,7 +130,7 @@ def get_local_ipv6_addresses() -> set[str]:
         for address in snapshot.addresses
         if address.family == AF_INET6
         and address.interface_index in active_indices
-        and _usable_address(address.address, AF_INET6)
+        and _usable_address(address.address, AF_INET6, address.flags)
     }
 
 
@@ -141,5 +147,5 @@ def get_local_ipv4_addresses() -> set[str]:
         for address in snapshot.addresses
         if address.family == AF_INET
         and address.interface_index in active_indices
-        and _usable_address(address.address, AF_INET)
+        and _usable_address(address.address, AF_INET, address.flags)
     }
