@@ -169,7 +169,7 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: d4ba19866da62c7cdce8f9df2bc8594fb7305a3b.
+- Güncel main commit: a71419995e4948a4f2902522eb29923717e6f729.
 - Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48024226845.
 - Python 3.12, 3.13 ve 3.14: her birinde 98 passed, 4 skipped.
 - Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox NETLINK_ROUTE smoke testleri başarılı.
