@@ -169,13 +169,13 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: 9f3e7b41c88cdc217f7c847813fce1632adf0cf3.
+- Güncel main commit: a5ccb8f893ddafa5d18c9f8941f1c4e8729b71de.
 - GTK entegrasyon testindeki D-Bus application ID çakışması giderildi.
 - Python 3.12, 3.13 ve 3.14 testleri başarılı.
 - Sistem Python entry-point kontrolü başarılı.
 - GTK4 canlı harita ve izleme lifecycle entegrasyon testi başarılı.
 - GNOME 51 Flatpak build, kurulum ve sandbox smoke testleri başarılı.
-- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48018339117
+- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48018858354
 
 **Sıradaki öncelik:** Aşama 1 kapsamında MonitoringController ve rtnetlink event socket lifecycle/hata toparlama davranışlarının kaynak kod ve testlerle derin incelenmesi.
 
@@ -257,3 +257,18 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48018339117.
 - Python 3.12 test özeti: 86 passed, 3 skipped; Python 3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
 - Araştırma notu düzeltmesi: GIO application ID içinde büyük harfler geçerlidir; ilk testteki hata sayısal son bileşenin rakamla başlamasından kaynaklanmıştır. Uygulamanın mevcut org.praxis1071.NetFather kimliği geçerlidir ve değiştirilmemelidir.
+
+
+### Altıncı geliştirme kaydı — uygulama shutdown kaynak temizliği testi
+
+- Kod incelemesi: NetFatherApplication, GApplication::shutdown sinyaline bağlanarak MonitoringController'ı durduruyor, BackgroundTaskRunner iş havuzunu kapatıyor ve ThemeController kaynaklarını temizliyor. Bu yolun tekrarlı çağrıda idempotent kalması ve bütün sahip olunan kaynakları bırakması test edilmeli.
+- Araştırma: GApplication::shutdown, kayıtlı primary instance'ta ana döngü sona erdikten hemen sonra yayımlanır. ThreadPoolExecutor.shutdown(wait=True, cancel_futures=True), çalışan görevlerin bitmesini bekler ve henüz başlamamış bekleyen görevleri iptal eder.
+- Eklenen GTK entegrasyon testi: NetFatherApplication shutdown temizliği gerçek uygulama sınıfı üzerinde, izleme/görev/tema bağımlılıkları kontrollü fake'lerle çalıştırılır. İzleme stop, task shutdown ve theme cleanup sırası ile ikinci çağrının ek temizlik yapmaması doğrulanır.
+- Değişen dosya: tests/integration/test_gtk_live_monitor.py
+- Commit: a5ccb8f893ddafa5d18c9f8941f1c4e8729b71de.
+- Resmî kaynaklar:
+  - https://docs.gtk.org/gio/signal.Application.shutdown.html
+  - https://docs.python.org/3/library/concurrent.futures.html
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48018858354 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
+- Python 3.12 test özeti: 86 passed, 4 skipped.
+- Sınır: Uygulama shutdown cleanup yolu test edildi; gerçek masaüstünde pencerenin kapatılmasından sonra uzun süreli gerçek host socket/thread temizliği ayrıca doğrulanacak.
