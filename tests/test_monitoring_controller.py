@@ -320,7 +320,48 @@ def test_deleted_neighbor_becomes_unknown_not_offline_after_grace():
     controller._apply_neighbor(deleted, now=60.0)
     controller._age_records(now=60.0)
 
-    assert next(iter(controller._records.values())).status == "unknown"
+    record = next(iter(controller._records.values()))
+    assert record.status == "unknown"
+    assert record.addresses == set()
+
+
+def test_deleted_neighbor_without_lladdr_removes_unique_address_owner():
+    controller = MonitoringController()
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+    deleted = NeighborInfo(
+        AF_INET, 3, "wlan0", "192.168.1.20", None,
+        NUD_REACHABLE, "REACHABLE", True,
+    )
+
+    controller._apply_neighbor(deleted, now=20.0)
+
+    assert len(controller._records) == 1
+    record = next(iter(controller._records.values()))
+    assert record.mac == "aa:bb:cc:dd:ee:01"
+    assert record.addresses == set()
+    assert record.status == "online"
+
+
+def test_failed_neighbor_with_new_mac_does_not_steal_current_ip_mapping():
+    from network.rtnetlink import NUD_FAILED
+
+    controller = MonitoringController()
+    controller._apply_neighbor(
+        _neighbor("192.168.1.20", NUD_REACHABLE, mac="aa:bb:cc:dd:ee:01"),
+        now=10.0,
+    )
+    failed = NeighborInfo(
+        AF_INET, 3, "wlan0", "192.168.1.20", "aa:bb:cc:dd:ee:02",
+        NUD_FAILED, "FAILED", False,
+    )
+
+    controller._apply_neighbor(failed, now=20.0)
+
+    assert len(controller._records) == 1
+    record = next(iter(controller._records.values()))
+    assert record.mac == "aa:bb:cc:dd:ee:01"
+    assert record.addresses == {"192.168.1.20"}
+    assert record.status == "online"
 
 
 def test_controller_ignores_proxy_neighbor_entries():
