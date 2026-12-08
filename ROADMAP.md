@@ -1,181 +1,179 @@
-# NetFather — Canlı Yerel Ağ İzleme Yol Haritası
+# NetFather — Nihai Ürün Yol Haritası
 
-**Ürün:** Linux masaüstü için salt-okunur, canlı yerel ağ cihaz izleme uygulaması  
-**Arayüz:** GTK4 + Libadwaita  
-**Dağıtım hedefi:** Flatpak  
-**Temel akış:** Açılış → Canlı İzle → Gateway merkezli canlı ağ haritası
+**Ürün:** Linux için salt-okunur, canlı yerel ağ izleme uygulaması  
+**Teknoloji:** Python, GTK4, Libadwaita, Linux NETLINK_ROUTE  
+**Arayüz dilleri:** Türkçe ve İngilizce  
+**Dağıtım:** Önce doğrudan sistem Python'ı ile çalıştırma, ardından Flatpak  
+**Temel deneyim:** Uygulamayı aç → Canlı İzle'yi başlat → Gateway merkezli canlı ağ haritasını takip et.
 
-Bu belge projenin tek geçerli yol haritasıdır. Eski ağ yönetimi, firewall/enforcement, ebeveyn kontrolü, profil/kural, bant genişliği ve derin tarama hedefleri iptal edilmiştir.
+Bu dosya projenin tek geçerli yol haritasıdır. Geliştirme yalnızca bu ürün hedefine hizmet eder. Eski ağ yönetimi, firewall, ebeveyn kontrolü, derin tarama, trafik analizi ve bulut özellikleri kapsam dışıdır.
 
-## 1. Ürün sınırları
+---
 
-NetFather yalnızca yerel ağda kernel tarafından gözlemlenen cihazları ve durumlarını gösterir.
+## 1. Ürün hedefi ve değişmez sınırlar
 
-Yapacakları:
-- Etkin yerel arayüz, IP adresi ve varsayılan gateway bilgisini göstermek.
-- IPv4/IPv6 link, address, route ve neighbor verilerini rtnetlink ile okumak.
-- Kernel olaylarını izleyip snapshot'larla uzlaştırmak.
-- Cihaz durumunu çevrimiçi / çevrimdışı / belirsiz olarak göstermek.
-- Gateway merkezli radyal harita ve eşdeğer cihaz listesi sunmak.
-- IP, varsa MAC, arayüz, neighbor durumu ve son görülme bilgisini salt-okunur sunmak.
-- İzlemeyi kullanıcı başlatınca çalıştırmak ve durdurunca tüm kaynakları kapatmak.
+NetFather, kullanıcının kendi yerel ağındaki cihazların gözlemlenebilir durumunu sade ve anlaşılır biçimde gösterir.
 
-Yapmayacakları:
-- Firewall, cihaz engelleme, trafik yönetimi veya erişim kontrolü.
-- Port/servis/OS taraması, Nmap, paket yakalama veya trafik içeriği analizi.
-- Ebeveyn kontrolü, profil, grup, kural, zamanlama ve bandwidth yönetimi.
-- Bulut hesabı, uzak analiz servisi veya dışarı veri gönderimi.
-- Kanıtlanmamış fiziksel kablolama/L2 topoloji iddiası.
+- Router/gateway haritanın merkezinde yer alır; gözlemlenen cihazlar çevresinde gösterilir.
+- Harita ve cihaz listesi aynı canlı veriyi sunar.
+- Cihazlar çevrimiçi, çevrimdışı veya belirsiz olarak gösterilir.
+- IP, varsa MAC, arayüz, neighbor durumu ve son görülme bilgisi salt-okunur sunulur.
+- İzleme kullanıcı tarafından başlatılır ve durdurulur.
+- Yalnızca Türkçe ve İngilizce desteklenir.
+- Arayüz sade, tutarlı, akıcı ve düşük kaynak tüketimli olur.
+- Uygulama normal kullanıcı yetkisiyle çalışır; root/pkexec/raw packet socket gerektirmez.
+- Ağ envanteri yerel kalır; uzaktaki servislere gönderilmez.
+- Harita fiziksel kablolama veya kesin L2 topolojisi iddiasında bulunmaz.
 
-**Keşif sınırı:** Mevcut motor kernel neighbor tablosunu izler. Neighbor tablosunda henüz görünmeyen her LAN cihazının otomatik bulunması garanti değildir. Aktif ARP keşfi ayrı bir tasarım ve sandbox doğrulaması gerektirir; şu an temel çalışma yolunda yoktur.
+**Keşif gerçeği:** Linux neighbor tablosu yalnızca kernel'in öğrendiği ARP/NDP komşularını gösterir. Sessiz cihazların her zaman bulunması garanti değildir. Bu sınırlama kullanıcıya dürüstçe anlatılmalıdır. Ek keşif yöntemi ancak teknik araştırma, gizlilik/güvenlik değerlendirmesi ve Flatpak doğrulaması sonrasında, ürün kapsamına uygunsa kararlaştırılır.
 
-## 2. Uygulanan mimari
+## 2. Mevcut temel
 
-    GTK4 / Libadwaita
-           |
-           v
-    NetFatherApplication
-           |
-           v
-    MonitoringController (GTK bağımsız)
-           |
-           +---- RtnetlinkClient: link/address/route/neighbor dumps
-           +---- RtnetlinkEventSocket: kernel multicast events
-           +---- Presence grace + network-context reconciliation
-           |
-           v
-    Immutable MonitoringSnapshot
-           |
-           v
-    NetworkTopology projection
-           |
-           v
-    Radial map + accessible device list
+Aşağıdaki altyapı zaten mevcut; gerekmedikçe yeniden yazılmayacak:
 
-Runtime paket bağımlılığı PyGObject ile sınırlandırıldı. Ağ iletişimi Python standart kütüphanesi ve Linux NETLINK_ROUTE üzerinden yapılır. SQLAlchemy, Scapy, psutil, NetworkManager, iproute2 CLI, Nmap veya root yetkisi aktif runtime gereksinimi değildir.
+- GTK4 + Libadwaita arayüzü ve iki ekranlı açılış/canlı izleme akışı.
+- Rtnetlink link, address, route ve neighbor parser/dump/event altyapısı.
+- GTK'dan bağımsız MonitoringController, snapshot ve presence modeli.
+- Gateway merkezli radyal harita, cihaz listesi ve salt-okunur detaylar.
+- Online/offline/unknown ayrımı ve muhafazakâr presence kuralları.
+- Türkçe/İngilizce metinler, tema desteği ve temel animasyonlar.
+- GNOME 51 Flatpak manifesti ve sandbox CI smoke testi.
+- Doğrudan sistem Python'ı ile çalıştırma ve çoklu Python CI testleri.
 
-## 3. Aşama durumu
+Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod değişiklikleri gerçek bir eksik veya doğrulanmış hata ile gerekçelendirilecek.
 
-### Aşama A — Ürün kapsamı ve mimari sadeleştirme
+## 3. Geliştirme sırası
 
-- [x] Ürün kapsamını salt-okunur canlı yerel ağ izleme olarak sabitle.
-- [x] README, tasarım standardı, güvenlik ve ürün tanımını güncelle.
-- [x] Bağımlılık ve Flatpak engelleri denetimini belgele.
-- [x] Eski çok sayfalı yönetim arayüzünü kaldır.
-- [x] Firewall, policy, manager, ORM, scheduler ve derin tarama modüllerini aktif kaynak ağacından kaldır.
-- [x] Runtime paket bağımlılıklarını PyGObject'e indir.
-- [x] Eski ayar dosyalarındaki izleme aralığı ve offline grace değerleri için config migration ekle.
-- [x] Eski PyInstaller release akışını kaldır.
-- [x] Eski çeviri dosyalarındaki kullanılmayan anahtarları temizle; yalnızca canlı izleme UI anahtarları bırakıldı.
-- [ ] Tarihsel dokümanları ve backup klasörlerini son kez gözden geçir.
+### Aşama 1 — Mevcut sistemi sağlamlaştırma
 
-### Aşama B — Rtnetlink ve canlı izleme motoru
+**Amaç:** Yeni özellik eklemeden mevcut uygulama ve test altyapısını güvenilir hale getirmek.
 
-- [x] Netlink header/attribute parser'ı.
-- [x] Link, IPv4/IPv6 address, default route ve neighbor parser'ları.
-- [x] Sequence numaralı NETLINK_ROUTE dump istemcisi.
-- [x] Kernel hata kodu, dump completion ve interrupted dump kontrolü.
-- [x] Link/address/route/neighbor multicast event socket'i.
-- [x] Kernel sender doğrulaması.
-- [x] Event queue overrun sonrası snapshot reconciliation.
-- [x] Arayüz/IP/gateway bilgisini rtnetlink snapshot'ından türet.
-- [x] GTK'dan bağımsız MonitoringController.
-- [x] Start/stop, event socket kapatma ve worker lifecycle.
-- [x] Immutable snapshot ve GTK main-context aktarımı.
-- [x] REACHABLE pozitif kanıt; cache-only state için unknown semantiği.
-- [x] Offline grace period ve başarısız snapshot'ta state koruma.
-- [x] Aynı subnet içindeki DHCP adres değişiminde kayıt devamlılığı.
-- [x] Ağ bağlamı değiştiğinde önceki ağ kayıtlarını temizleme.
-- [ ] Gerçek Ethernet ve Wi-Fi bağlantılarında kernel event doğrulaması.
-- [ ] IPv4 ve IPv6 neighbor event'lerini gerçek cihazlarla doğrula.
-- [ ] Uzun süreli izleme, event overrun ve kapanış testlerini gerçek hostta tamamla.
-- [ ] Çoklu adres/MAC randomization ve interface değişimi için kimlik modelini güçlendir.
+- [ ] GTK entegrasyon testindeki tekrarlanan D-Bus application ID çakışmasını gider.
+- [ ] CI'ın bütün Python, GTK ve Flatpak işlerini başarılı hale getir.
+- [ ] MonitoringController start/stop/restart ve hata toparlama davranışlarını doğrula.
+- [ ] Event socket kopması, queue overrun, eksik/başarısız dump ve yeniden senkronizasyon senaryolarını test et.
+- [ ] Pencere kapatma ve izlemeyi durdurma sırasında thread, socket, GLib kaynağı ve callback temizliğini doğrula.
+- [ ] Testlerin birbirinden bağımsız ve tekrarlanabilir olmasını sağla.
 
-### Aşama C — GTK canlı harita
+**Tamamlanma ölçütü:** CI tamamen yeşil; lifecycle ve hata senaryoları regresyon testleriyle kapsanmış.
 
-- [x] Açılış ekranını tek eylemli akışa indir.
-- [x] Otomatik izleme başlatılmasını kaldır.
-- [x] Canlı haritayı MonitoringController snapshot'larına bağla.
-- [x] Gateway merkezli radyal yerleşim.
-- [x] Eşdeğer erişilebilir cihaz listesi.
-- [x] Salt-okunur cihaz detay popover'ı.
-- [x] Online/offline/unknown durumlarını ayrı sun.
-- [x] Controller subscription cleanup.
-- [ ] Yeni cihaz için kısa ve ölçülü giriş animasyonu.
-- [ ] Gerçek durum değişiminde kısa geçiş animasyonu.
-- [x] Gateway canlılık halkası; düşük CPU kullanımı (80 ms düşük maliyetli pulse).
-- [x] GTK reduced-motion tercihi (`gtk-enable-animations`) izleniyor.
-- [x] Erişilebilir cihaz listesinde klavye ile seçim ve açık durum metinleri; harita düğümlerinin doğrudan klavye etkileşimi sonraki iyileştirme.
-- [x] 360 px dar pencere ve büyük cihaz sayısı için kaydırılabilir, büyüyen harita alanı; GTK entegrasyon testi eklendi.
-- [ ] Harita/listede sıralama ve filtrelerin kullanıcı deneyimini gerçekten iyileştirip iyileştirmediğine karar ver.
-- [ ] Açık/koyu/yüksek kontrast ve farklı ölçeklerde gerçek masaüstü QA.
+### Aşama 2 — Cihaz keşfi ve durum doğruluğu
 
-### Aşama D — CI ve gerçek host doğrulaması
+**Amaç:** Gerçek ağdaki gözlemlerin doğru, tutarlı ve dürüst olması.
 
-- [ ] Güncel Python 3.12/3.13/3.14 CI matrisinin tamamını başarılı hale getir.
-- [ ] GTK Xvfb testlerini güncel iki ekranlı akışta başarılı hale getir.
-- [ ] CachyOS/Arch üzerinde gerçek host testi yap.
-- [ ] Ethernet, Wi-Fi, DHCP yenileme, Wi-Fi roaming ve ağ geçidi değişimini test et.
-- [ ] IPv4/IPv6, cache aging ve cihaz uyku/uyanma senaryolarını test et.
-- [ ] CPU/RAM kullanımını en az 30 dakika ve büyük cihaz listesinde ölç.
-- [ ] Uygulama kapatıldığında thread/socket/callback sızıntısı olmadığını doğrula.
+- [ ] CachyOS/Arch üzerinde Ethernet ve Wi-Fi ile gerçek host testleri yap.
+- [ ] IPv4, IPv6 ve dual-stack neighbor olaylarını doğrula.
+- [ ] DHCP yenileme, IP değişimi, Wi-Fi roaming, arayüz değişimi ve gateway değişimini test et.
+- [ ] Uyku/uyanma, cache aging, cihaz kapanması ve yeniden bağlanma senaryolarını doğrula.
+- [ ] MAC randomization ve çoklu IP durumlarında cihaz kimliği modelini değerlendir.
+- [ ] Online/offline/unknown geçişlerinde yanlış pozitifleri önle.
+- [ ] Neighbor kaydının yokluğunu tek başına offline kanıtı sayma.
+- [ ] Sessiz cihazları bulma ihtiyacını ve olası ayrıcalıksız keşif yöntemlerini araştır; artı/eksi, gizlilik, ağ yükü ve Flatpak etkisini belgele.
+- [ ] Araştırma sonucu ek keşif gerekiyorsa önce tasarım kararı ve kabul ölçütü oluştur; onaylanan kapsam dışında tarama ekleme.
 
-### Aşama E — Flatpak
+**Tamamlanma ölçütü:** Gerçek ağ senaryoları belgelenmiş ve test edilmiş; durum semantiği yanlış kesinlik üretmiyor; keşif sınırları kullanıcıya açık.
 
-- [x] GNOME Platform/SDK sürümünü 51 olarak seç ve sabitle.
-- [x] GNOME 51 Flatpak manifestini oluştur.
-- [x] Desktop entry, AppStream metainfo ve SVG uygulama simgesi ekle.
-- [ ] Runtime Python/GTK bağımlılıklarını tekrarlanabilir biçimde paketle.
-- [x] Başlangıç izinlerini minimumda tut: display/IPC, yalnızca uygulamanın kendi D-Bus adı ve gerekli ağ paylaşımı.
-- [ ] NETLINK_ROUTE dump ve multicast erişimini sandbox içinde doğrula.
-- [ ] Sandbox'ta Ethernet/Wi-Fi ve IPv4/IPv6 testleri.
-- [ ] Flatpak build/install/run/uninstall CI adımı (build/install/run smoke testleri eklendi; CI doğrulaması bekleniyor).
-- [ ] Gerçek masaüstünde temiz kurulum ve güncelleme testi.
-- [ ] Bütün kabul ölçütleri geçmeden Flatpak hazır veya yayınlandı deme.
+### Aşama 3 — Canlı harita ve kullanıcı deneyimi
 
-## 4. Presence doğruluğu
+**Amaç:** Haritayı nihai ürünün sade, anlaşılır ve akıcı ana deneyimi haline getirmek.
 
-- **Online:** Son pozitif NUD REACHABLE kanıtı grace süresi içinde.
-- **Offline:** Grace süresi sonrasında açık NUD FAILED kanıtı mevcut.
-- **Unknown:** Yalnızca cache kaydı var veya veri yeterli değil.
+- [ ] Yeni cihazların haritaya ölçülü giriş animasyonunu tamamla.
+- [ ] Durum değişikliklerinde kısa, anlamlı geçiş animasyonları ekle.
+- [ ] Cihaz konumlarını kararlı tut; her snapshot'ta gereksiz yeniden yerleşim yapma.
+- [ ] Cihaz sayısı arttığında düğüm çakışmasını ve okunabilirlik sorunlarını gider.
+- [ ] Router, cihaz düğümü, bağlantı çizgisi ve durum göstergelerinin görsel hiyerarşisini tamamla.
+- [ ] Harita ve liste seçimlerini, odak durumunu ve detay görünümünü eşzamanlı tut.
+- [ ] Harita düğümleri ve kontroller için klavye erişilebilirliğini tamamla.
+- [ ] Türkçe/İngilizce metin taşmalarını ve dar pencere düzenini düzelt.
+- [ ] Açık/koyu tema, yüksek kontrast ve ölçeklendirme testlerini tamamla.
+- [ ] Sistem reduced-motion tercihini her animasyonda uygula.
+- [ ] Büyük cihaz sayısında çizim ve animasyon performansını ölç; gereksiz yeniden çizimleri azalt.
+
+**Tamamlanma ölçütü:** Harita ve liste tutarlı; erişilebilir; 360 px dar görünümden büyük pencereye kadar düzenli; animasyonlar akıcı ve düşük maliyetli.
+
+### Aşama 4 — Gerçek sistem ve performans doğrulaması
+
+**Amaç:** Geliştirici testlerinin ötesinde günlük kullanım güvenilirliğini kanıtlamak.
+
+- [ ] CachyOS/Arch gerçek masaüstünde uçtan uca kullanım testi.
+- [ ] Ethernet, Wi-Fi, IPv4/IPv6, DHCP ve ağ geçidi değişimi senaryoları.
+- [ ] En az 30 dakika kesintisiz izleme.
+- [ ] Az, orta ve yüksek cihaz sayısında CPU/RAM ölçümü.
+- [ ] Uzun çalışmada event kaybı, bellek artışı ve UI takılmasını incele.
+- [ ] Durdurma, yeniden başlatma ve uygulamadan çıkışta kaynak sızıntısı olmadığını doğrula.
+- [ ] Hata mesajlarının kullanıcıya anlaşılır ve eyleme dönük sunulmasını kontrol et.
+
+**Tamamlanma ölçütü:** Gerçek host testleri ve performans sonuçları kaydedilmiş; bilinen sınırlamalar açıkça belgelenmiş.
+
+### Aşama 5 — Flatpak paketini tamamlamak
+
+**Amaç:** Uygulamayı güvenli ve tekrarlanabilir biçimde dağıtılabilir hale getirmek.
+
+- [x] GNOME 51 runtime/SDK tabanlı manifest.
+- [x] Desktop entry, AppStream metainfo ve SVG simge.
+- [x] Başlangıçta minimum sandbox izinleri.
+- [x] CI içinde Flatpak build/install/run smoke testi.
+- [ ] Gerçek Flatpak kurulumunda GTK ve NETLINK_ROUTE dump/event davranışını doğrula.
+- [ ] Ethernet, Wi-Fi, IPv4 ve IPv6 sandbox testleri.
+- [ ] Manifestte runtime bağımlılıklarını tekrarlanabilir biçimde sabitle.
+- [ ] Temiz kurulum, uygulama başlatma, güncelleme ve kaldırma testleri.
+- [ ] İzinlerin yalnızca kanıtlanmış ihtiyaçlar kadar olduğundan emin ol.
+- [ ] Yayın öncesi Flatpak paketini temiz kullanıcı ortamında doğrula.
+
+**Tamamlanma ölçütü:** Sandbox içinde gerçek ağ izlemesi çalışıyor; izinler minimum; kurulum/güncelleme/kaldırma doğrulanmış. Sadece CI smoke testi Flatpak yayın hazırlığı için yeterli sayılmaz.
+
+### Aşama 6 — Yayın
+
+- [ ] Sürüm numarası, changelog ve yayın notlarını hazırla.
+- [ ] README kurulum/çalıştırma yönergelerini son sürümle eşleştir.
+- [ ] Uygulama simgesi, ekran görüntüleri ve AppStream bilgilerini son kez kontrol et.
+- [ ] Bilinen keşif sınırlamalarını ve gizlilik yaklaşımını açıkça belirt.
+- [ ] Son CI ve Flatpak doğrulaması başarılı olmadan yayın yapma.
+
+## 4. Presence kuralları
+
+- **Online:** Yakın zamanda alınmış pozitif NUD REACHABLE kanıtı.
+- **Offline:** Grace süresi sonrasında açık ve yeterli negatif kanıt.
+- **Unknown:** Yalnızca cache kaydı var veya kanıt yetersiz.
 - STALE, DELAY, PROBE, PERMANENT, NOARP ve NONE tek başına online kanıtı değildir.
-- FAILED, INCOMPLETE veya DELNEIGH anında offline demek değildir.
-- Snapshot başarısızsa cihazları topluca offline yapma.
-- Yalnızca STALE veya silinmiş cache kaydı grace süresi sonunda offline kanıtı değildir; unknown göster.
-- Network/interface bağlamı değiştiğinde eski ağ kayıtlarını yeni ağa taşıma.
-- DHCP IP değişikliği aynı interface/subnet/gateway bağlamında cihaz kaydını sıfırlamamalı.
-- IP kalıcı cihaz kimliği değildir; MAC de randomization nedeniyle kesin kimlik garantisi vermez.
-- Neighbor table'da görünmeyen cihazların otomatik tespit edildiği iddia edilmemelidir.
+- FAILED/INCOMPLETE veya neighbor kaydının silinmesi tek başına anında offline demek değildir.
+- Snapshot başarısızsa tüm cihazları topluca offline yapma.
+- Ağ/interface bağlamı değiştiğinde önceki ağ kayıtlarını yeni ağa taşıma.
+- IP kalıcı cihaz kimliği değildir; MAC randomization kesin kimlik garantisi vermez.
+- Kernel neighbor tablosunda bulunmayan cihazın bulunmuş olduğu iddia edilmez.
 
 ## 5. Güvenlik ve gizlilik
 
-- Uygulama normal kullanıcı yetkisiyle çalışır.
-- Raw packet socket, root, pkexec veya ayrıcalıklı servis yoktur.
-- Paket payload'ı veya ziyaret edilen siteler yakalanmaz.
-- Envanter uzak servislere gönderilmez.
-- Log ve issue içeriklerinde gerçek IP/MAC/hostname değerleri anonimleştirilir.
-- Flatpak izinleri yalnızca gerçek sandbox testiyle kanıtlanan ihtiyaçlar için genişletilir.
+- Normal kullanıcı yetkisi; root, pkexec, raw packet socket veya ayrıcalıklı servis yok.
+- Paket payload'ı, ziyaret edilen siteler veya trafik içeriği toplanmaz.
+- Envanter yerel ve geçicidir; uzaktaki servislere gönderilmez.
+- Log ve issue kayıtlarında gerçek IP/MAC/hostname bilgileri anonimleştirilir.
+- Flatpak izinleri varsayımla genişletilmez; her izin gerçek ihtiyaçla gerekçelendirilir.
 
-## 6. Çalışma disiplini
+## 6. Zorunlu araştırma ve geliştirme çalışma yöntemi
 
-Her aşamada:
-1. İlgili kod ve import zincirini incele.
-2. Küçük ve geri alınabilir değişiklik yap.
-3. Değişiklikten etkilenen testleri güncelle.
-4. CI tamamlanmadan aşamayı bitmiş sayma.
-5. Gerçek ağ veya GTK davranışı gerekiyorsa host testi olmadan başarı iddia etme.
-6. Dokümantasyonu kodla aynı commit serisinde güncel tut.
+**Bu kural her geliştirme için zorunludur; yalnızca ilk aşama için değildir.**
 
-## 7. İlerleme kaydı\n\n- **2026-12-05 devam:** IPv6-only ağlarda aktif arayüz/yerel adres/default gateway seçimi eklendi; dual-stack ağlarda IPv4 önceliği korundu ve iki regresyon testi yazıldı. Canlı harita sistem açık/koyu temasına uyumlu hale getirildi; gateway halo animasyonu yalnızca izleme açıkken çalışıyor ve GTK animasyon tercihi kapatıldığında duruyor. GNOME 51 Flatpak manifesti, minimum izin tanımı, launcher, desktop entry, AppStream metainfo ve SVG simge eklendi. Flatpak build ve sandbox içinde GTK/rtnetlink smoke testi CI'a eklendi; gerçek sandbox sonucu bekleniyor.\n
+1. Geliştirmeye başlamadan önce ilgili kaynak kodu, çağrı zinciri, mevcut testler ve mimari sınırlar incelenir.
+2. O geliştirmeyle ilgili güncel teknik dokümantasyon ve gerektiğinde upstream kaynak kodu/web araştırması yapılır. Araştırma, kullanılan GTK/GLib/PyGObject/Linux kernel/Flatpak sürümleriyle uyumlu olmalıdır.
+3. Öncelik sırası: resmi GNOME/GTK/GIO/PyGObject belgeleri, Linux kernel belgeleri ve UAPI, freedesktop/Flatpak belgeleri, ilgili upstream issue/commit kayıtları; topluluk kaynakları yalnızca destekleyici kanıt olarak.
+4. Teknik kararın dayanağı, önemli bulgular, sürüm/uyumluluk notları ve kaynak bağlantıları kısa biçimde kaydedilir. Tahmin, doğrulanmış bilgi gibi sunulmaz.
+5. Araştırma sonrasında en küçük ve geri alınabilir değişiklik yapılır; kapsam dışı refactor veya özellik eklenmez.
+6. İlgili birim/entegrasyon testleri güncellenir ve çalıştırılır. Sonra mümkünse tüm CI çalıştırılır.
+7. Gerçek host veya sandbox davranışı gerektiren iş, yalnızca mock/CI başarısıyla tamamlanmış sayılmaz.
+8. Test başarısızsa log incelenir, kök neden bulunur ve düzeltme doğrulanır; testleri gevşeterek veya atlayarak yeşile çevirmek kabul edilmez.
+9. İlgili dokümantasyon ve bu roadmap aynı geliştirme serisinde güncellenir.
+10. Her aşama sonunda değişen dosyalar, test sonuçları, bilinen riskler ve sıradaki tek öncelik kısa raporlanır.
 
-**2026-12-05**
-- Ürün kapsamı canlı yerel ağ izlemeye sabitlendi.
-- README, mimari, güvenlik, Flatpak readiness ve release belgeleri güncellendi.
-- Rtnetlink parser, dump socket ve event socket eklendi.
-- MonitoringController ve in-memory presence modeli eklendi.
-- Arayüz/gateway tespiti ve GTK haritası yeni snapshot akışına bağlandı.
-- Eski firewall/policy/ORM/discovery/manager/gui modülleri kaldırıldı.
-- Runtime bağımlılıkları PyGObject'e indirildi.
-- Eski testler yeni ürün sınırlarına göre temizlendi; CI doğrulaması sürüyor.
+**Değişiklik disiplini:** Kullanıcı açıkça istemedikçe ürün kapsamı, dil sayısı veya teknoloji mimarisi değiştirilmez. Çalışma main üzerinde yürütülür; mevcut çalışan davranış korunur.
 
-**Bir sonraki öncelik:** Güncel CI sonuçlarını temizlemek, controller ve GUI lifecycle hatalarını düzeltmek, ardından gerçek CachyOS/Arch Ethernet-Wi-Fi testi. Sonrasında animasyon/erişilebilirlik ve Flatpak sandbox doğrulaması.
+## 7. Güncel başlangıç durumu — 2026-12-08
+
+- Önceki commit: bfd0b805001620854c5c31f8e29168d901b301b1.
+- Python 3.12/3.13/3.14 test işleri başarılı.
+- Sistem Python entry-point kontrolü başarılı.
+- Flatpak build ve sandbox smoke testi başarılı.
+- GTK entegrasyon işi başarısız: aynı test sürecinde en parametresi iki kez kullanıldığı için iki test aynı D-Bus application object path'ini kaydetmeye çalışıyor. Hata test fixture application ID'sinin benzersiz olmamasından kaynaklanıyor; uygulama çalışma kodu hatası olduğu henüz gösterilmedi.
+- Bu nedenle ilk iş Aşama 1'deki GTK test çakışmasını düzeltmek ve tüm CI'ı yeniden doğrulamaktır.
+
+**İlk geliştirme:** GTK entegrasyon testinde her parametre kombinasyonu için benzersiz test application ID kullan; testleri ve tüm CI'ı yeniden çalıştır.
