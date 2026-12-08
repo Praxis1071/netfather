@@ -1,6 +1,13 @@
+import time
+
 import pytest
 
-from network.discovery import DEFAULT_MAX_TARGETS, plan_ipv4_discovery
+from network.discovery import (
+    DEFAULT_MAX_TARGETS,
+    IPv4DiscoveryWorker,
+    ProbeSummary,
+    plan_ipv4_discovery,
+)
 
 
 def test_ipv4_plan_excludes_local_gateway_network_and_broadcast():
@@ -72,7 +79,6 @@ def test_ipv4_plan_requires_positive_target_limit():
 
 
 from network.discovery import (
-    ProbeSummary,
     build_echo_request,
     parse_echo_reply,
     probe_ipv4_targets,
@@ -150,7 +156,6 @@ def test_probe_engine_rejects_invalid_limits_before_opening_socket():
 
 def test_periodic_worker_runs_plan_off_caller_thread_and_stops_cleanly():
     import threading
-    from network.discovery import IPv4DiscoveryWorker
 
     finished = threading.Event()
     results = []
@@ -183,7 +188,6 @@ def test_periodic_worker_runs_plan_off_caller_thread_and_stops_cleanly():
 
 def test_periodic_worker_cancels_old_context_and_ignores_its_results():
     import threading
-    from network.discovery import IPv4DiscoveryWorker
 
     started = threading.Event()
     cancelled = threading.Event()
