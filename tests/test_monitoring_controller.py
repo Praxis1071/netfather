@@ -1,4 +1,5 @@
 import errno
+import queue
 import threading
 from datetime import datetime, timezone
 
@@ -441,3 +442,64 @@ def test_event_stream_enobufs_falls_back_and_reconciles_immediately():
         assert "Kernel event stream interrupted" in controller.snapshot.warnings[0]
     finally:
         controller.stop()
+
+
+
+def test_controller_start_stop_is_idempotent_and_restartable():
+    snapshots = queue.Queue()
+    sockets = []
+
+    class FakeEventSocket:
+        def __init__(self):
+            self.closed = False
+
+        def open(self):
+            pass
+
+        def receive(self, timeout=None):
+            threading.Event().wait(timeout or 0)
+            return ()
+
+        def close(self):
+            self.closed = True
+
+    class FakeClient:
+        def get_snapshot(self):
+            return NetlinkSnapshot()
+
+    def make_event_socket():
+        event_socket = FakeEventSocket()
+        sockets.append(event_socket)
+        return event_socket
+
+    controller = MonitoringController(
+        interval_seconds=60,
+        client_factory=FakeClient,
+        event_socket_factory=make_event_socket,
+        on_snapshot=snapshots.put,
+    )
+
+    controller.start()
+    assert snapshots.get(timeout=2) is not None
+    first_thread = controller._thread
+    controller.start()
+    assert controller._thread is first_thread
+    assert len(sockets) == 1
+
+    controller.stop()
+    assert sockets[0].closed
+    assert not controller.running
+    assert controller.snapshot is None
+    controller.stop()
+
+    controller.start()
+    try:
+        assert snapshots.get(timeout=2) is not None
+        assert len(sockets) == 2
+        assert controller.running
+    finally:
+        controller.stop()
+
+    assert sockets[1].closed
+    assert not controller.running
+    assert controller.snapshot is None
