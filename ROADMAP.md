@@ -169,15 +169,15 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: d872fca0acfdf76ba31a7ebcb43fb16614f11bc4.
-- GTK entegrasyon testindeki D-Bus application ID çakışması giderildi.
-- Python 3.12, 3.13 ve 3.14 testleri başarılı.
-- Sistem Python entry-point kontrolü başarılı.
-- GTK4 canlı harita ve izleme lifecycle entegrasyon testi başarılı.
-- GNOME 51 Flatpak build, kurulum ve sandbox smoke testleri başarılı.
-- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48020125144
+- Güncel main commit: 62d01d0992ca13835739913ec47031e1939dac9c.
+- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48022213332.
+- Python 3.12, 3.13 ve 3.14: her birinde 91 passed, 4 skipped.
+- Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox NETLINK_ROUTE smoke testleri başarılı.
+- Rtnetlink adres parser'ı genişletilmiş IFA_FLAGS alanını koruyor; geçici/DAD başarısız IPv6 adresleri kullanılabilir adres seçiminden çıkarılıyor.
+- Deprecated IPv6 adresi tek aday değilse, adres seçimi deprecated olmayan adrese öncelik veriyor.
+- Aşama 2 kod tarafında ilk adres doğruluğu düzeltmesi tamamlandı; gerçek host testleri henüz yapılmadı.
 
-**Aşama 1 tamamlandı. Sıradaki öncelik:** Aşama 2'de gerçek CachyOS/Arch host üzerinde Ethernet/Wi-Fi, IPv4/IPv6, DHCP ve interface değişimi doğrulaması. Bu testler mock/CI ile tamamlanmış sayılmayacak.
+**Sıradaki öncelik:** Aşama 2'de gerçek CachyOS/Arch host üzerinde Ethernet/Wi-Fi, IPv4/IPv6, DHCP ve interface değişimi doğrulaması. Bu testler mock/CI ile tamamlanmış sayılmayacak.
 
 
 ### İlk geliştirme kaydı — GTK test kimliği
@@ -300,3 +300,21 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48020125144 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
 - Python 3.12 test özeti: 86 passed, 4 skipped.
 - Sonuç: Aşama 1'in test izolasyonu ve CI tamamlanma ölçütleri karşılandı. Aşama 2 gerçek host doğrulaması bekliyor.
+
+
+### Dokuzuncu geliştirme kaydı — rtnetlink adres bayrakları ve IPv6 adres seçimi
+
+- Kod incelemesi: AddressInfo yalnızca ifaddrmsg içindeki 8 bitlik ifa_flags alanını saklıyordu; IFA_FLAGS (u32) rtattr'ı okunmuyordu. Linux UAPI, IFA_FLAGS mevcutsa sabit başlıktaki ifa_flags değerinin yok sayılacağını belirtir. Böylece TENTATIVE, DADFAILED ve DEPRECATED gibi durumlar parser tarafından kaybedilebilirdi.
+- Araştırma: Linux kernel UAPI if_addr.h, IFA_FLAGS genişletilmiş alanını ve IFA_F_DADFAILED/IFA_F_DEPRECATED/IFA_F_TENTATIVE bitlerini tanımlar. ip-address(8) bu durumların semantiğini açıklar. RFC 6724 Rule 3 deprecated IPv6 kaynak adreslerinden kaçınılmasını önerir; RFC 10076 (Kasım 2026) RFC 6724'ü günceller ve deprecated adres tercihine ilişkin bu temel ilkeyi değiştirmez.
+- Çözüm: AddressInfo.flags eklendi; parser IFA_FLAGS varsa onu, yoksa eski ifa_flags alanını kullanır. TENTATIVE ve DADFAILED adresler kullanılabilir adreslerden çıkarılır. Rota preferred_source deprecated ise ve tercih edilebilir alternatif varsa deprecated olmayan adres seçilir; rota yoksa da deprecated olmayan adreslere öncelik verilir.
+- Regresyon testleri: Genişletilmiş IFA_FLAGS değerinin eski byte'ı geçersiz kılması; TENTATIVE/DADFAILED adreslerin seçilmemesi; deprecated olmayan adresin hem route-source fallback hem routesuz seçimde öncelik kazanması.
+- Değişen dosyalar: network/rtnetlink.py, network/interface.py, tests/test_rtnetlink.py, tests/test_network_interface.py.
+- Kod commit'leri: a60a9e3a890e5cc86b3b66ea709718076689f425, 7cbbca609d192555b64cb0ed672641788eb8a6d0, 797407241c7011810dd80c8e5f11cfc456504a87, 98a9c0fe3d494aee7ff508f2db67949b4e3aa51f, 02d2cf19729c2e74f105b5c4063d56b8d7f070a2, 62d01d0992ca13835739913ec47031e1939dac9c.
+- Resmî kaynaklar:
+  - https://github.com/torvalds/linux/blob/master/include/uapi/linux/if_addr.h
+  - https://man7.org/linux/man-pages/man8/ip-address.8.html
+  - https://www.rfc-editor.org/rfc/rfc6724.html
+  - https://www.rfc-editor.org/rfc/rfc10076.html
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48022213332 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
+- Her Python sürümünde test özeti: 91 passed, 4 skipped.
+- Sınır: Bu değişiklik adres bayraklarının doğru yorumlanmasını sağlar; gerçek CachyOS host üzerinde DHCP, Wi-Fi roaming ve interface değişimi doğrulaması henüz yapılmadı.
