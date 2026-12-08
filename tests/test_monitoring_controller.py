@@ -1,3 +1,4 @@
+import errno
 import threading
 from datetime import datetime, timezone
 
@@ -387,5 +388,56 @@ def test_controller_self_stop_cleans_session_before_restart():
         assert second_snapshot.wait(timeout=2)
         assert controller.snapshot is not None
         assert controller.snapshot.devices == ()
+    finally:
+        controller.stop()
+
+
+
+def test_controller_requests_reconciliation_after_nlmsg_overrun():
+    from network.rtnetlink import NLMSG_OVERRUN, NetlinkMessage
+
+    controller = MonitoringController()
+    controller._refresh.clear()
+
+    controller._handle_event(
+        NetlinkMessage(16, NLMSG_OVERRUN, 0, 0, 0, b"")
+    )
+
+    assert controller._refresh.is_set()
+
+
+def test_event_stream_enobufs_falls_back_and_reconciles_immediately():
+    reconciled_twice = threading.Event()
+    closed = threading.Event()
+    calls = []
+
+    class OverflowEventSocket:
+        def open(self):
+            pass
+
+        def receive(self, timeout=None):
+            raise OSError(errno.ENOBUFS, "netlink receive queue overflow")
+
+        def close(self):
+            closed.set()
+
+    class CountingClient:
+        def get_snapshot(self):
+            calls.append(1)
+            if len(calls) >= 2:
+                reconciled_twice.set()
+            return NetlinkSnapshot()
+
+    controller = MonitoringController(
+        interval_seconds=60,
+        client_factory=CountingClient,
+        event_socket_factory=OverflowEventSocket,
+    )
+    controller.start()
+    try:
+        assert reconciled_twice.wait(timeout=2)
+        assert closed.is_set()
+        assert controller.snapshot is not None
+        assert "Kernel event stream interrupted" in controller.snapshot.warnings[0]
     finally:
         controller.stop()

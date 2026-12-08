@@ -138,3 +138,41 @@ def test_event_socket_receive_keeps_local_reference_when_closed_during_timeout_s
 
     assert fake.closed
     assert monitor._socket is None
+
+
+
+def test_client_rejects_interrupted_dump_and_closes_socket(monkeypatch):
+    fake = _FakeNetlinkSocket()
+
+    def send_interrupted(data, address):
+        sequence = struct.unpack_from("=IHHII", data)[3]
+        fake.responses.append(
+            _wire(
+                rtnetlink.NLMSG_DONE,
+                struct.pack("=i", 0),
+                sequence=sequence,
+                flags=rtnetlink._NLM_F_DUMP_INTR,
+            )
+        )
+
+    fake.sendto = send_interrupted
+    monkeypatch.setattr(rtnetlink.socket, "socket", lambda *_args: fake)
+
+    with pytest.raises(rtnetlink.NetlinkSocketError, match="interrupted"):
+        rtnetlink.RtnetlinkClient().get_snapshot()
+
+    assert fake.closed
+
+
+def test_event_socket_preserves_nlmsg_overrun_for_resynchronization(monkeypatch):
+    fake = _FakeNetlinkSocket()
+    fake.responses.append(_wire(rtnetlink.NLMSG_OVERRUN))
+    monkeypatch.setattr(rtnetlink.socket, "socket", lambda *_args: fake)
+    monitor = rtnetlink.RtnetlinkEventSocket()
+    monitor.open()
+
+    events = monitor.receive(timeout=0.1)
+
+    assert len(events) == 1
+    assert events[0].message_type == rtnetlink.NLMSG_OVERRUN
+    monitor.close()
