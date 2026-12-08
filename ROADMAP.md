@@ -195,7 +195,7 @@ Mevcut pasif keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. 
 - Keşif worker'ı GTK ve rtnetlink event döngüsünden ayrı çalışıyor; 30 saniyelik periyodik turları var. DHCP/IP değişimi, interface değişimi ve eski keşif bağlamından gelen sonuçlar için iptal ve token doğrulaması mevcut.
 - Worker kapatma/wakeup yarış durumu ve aynı subnet içinde DHCP adresi değiştiğinde eski sonuçların sızması için regresyon testleri eklendi.
 - Online durumu yalnızca pozitif ICMP/neighbor kanıtıyla güçlenir. Tek timeout cihazı offline yapmaz; kanıt eskidiğinde unknown'a döner.
-- **Gerçek CachyOS/Arch LAN testi henüz yapılmadı.** CI testleri ve sandbox smoke testi gerçek router/telefon/IoT cihazlarının keşfedildiğini kanıtlamaz. Bu nedenle gerçek host doğrulaması Aşama 2'nin açık kalan zorunlu maddesidir.
+- **Gerçek CachyOS/Arch LAN testi henüz yapılmadı.** Uygulanabilir test adımları docs/REAL-NETWORK-VALIDATION.md dosyasına eklendi; CI testleri ve sandbox smoke testi gerçek router/telefon/IoT cihazlarının keşfedildiğini kanıtlamaz. Bu nedenle gerçek host doğrulaması Aşama 2'nin açık kalan zorunlu maddesidir.
 
 **Sıradaki öncelik:** CachyOS/Arch üzerinde Ethernet ve Wi-Fi ile gerçek ağ doğrulaması; özellikle ICMP engelleyen/uyuyan cihazlar, DHCP yenileme, dual-stack, multicast davranışı ve Flatpak sandbox. Gerçek host testi olmadan "her cihaz kesin bulunur" iddiası yapılmayacak.
 

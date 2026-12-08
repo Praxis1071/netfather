@@ -47,7 +47,7 @@ python3 -m pytest -q
 
 NetFather is under active development. A GNOME 51 Flatpak manifest and CI build/install/sandbox smoke test are in place, but no release package is published yet. Real CachyOS/Arch LAN validation, including Ethernet/Wi-Fi, DHCP changes, sleeping devices and dual-stack behavior, remains open.
 
-See [ROADMAP.md](ROADMAP.md) for development progress.
+See [ROADMAP.md](ROADMAP.md) for development progress and [the real-network validation guide](docs/REAL-NETWORK-VALIDATION.md) for CachyOS/Arch LAN testing.
 
 ## License
 
