@@ -48,8 +48,8 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 **Amaç:** Yeni özellik eklemeden mevcut uygulama ve test altyapısını güvenilir hale getirmek.
 
-- [ ] GTK entegrasyon testindeki tekrarlanan D-Bus application ID çakışmasını gider.
-- [ ] CI'ın bütün Python, GTK ve Flatpak işlerini başarılı hale getir.
+- [x] GTK entegrasyon testindeki tekrarlanan D-Bus application ID çakışmasını gider.
+- [x] CI'ın bütün Python, GTK ve Flatpak işlerini başarılı hale getir.
 - [ ] MonitoringController start/stop/restart ve hata toparlama davranışlarını doğrula.
 - [ ] Event socket kopması, queue overrun, eksik/başarısız dump ve yeniden senkronizasyon senaryolarını test et.
 - [ ] Pencere kapatma ve izlemeyi durdurma sırasında thread, socket, GLib kaynağı ve callback temizliğini doğrula.
@@ -167,28 +167,33 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 **Değişiklik disiplini:** Kullanıcı açıkça istemedikçe ürün kapsamı, dil sayısı veya teknoloji mimarisi değiştirilmez. Çalışma main üzerinde yürütülür; mevcut çalışan davranış korunur.
 
-## 7. Güncel başlangıç durumu — 2026-12-08
+## 7. Güncel durum — 2026-12-08
 
-- Önceki commit: bfd0b805001620854c5c31f8e29168d901b301b1.
-- Python 3.12/3.13/3.14 test işleri başarılı.
+- Güncel main commit: 3017b360584f5fd6a8dd2fb9a64c3b74e8dd93b6.
+- GTK entegrasyon testindeki D-Bus application ID çakışması giderildi.
+- Python 3.12, 3.13 ve 3.14 testleri başarılı.
 - Sistem Python entry-point kontrolü başarılı.
-- Flatpak build ve sandbox smoke testi başarılı.
-- GTK entegrasyon işi başarısız: aynı test sürecinde en parametresi iki kez kullanıldığı için iki test aynı D-Bus application object path'ini kaydetmeye çalışıyor. Hata test fixture application ID'sinin benzersiz olmamasından kaynaklanıyor; uygulama çalışma kodu hatası olduğu henüz gösterilmedi.
-- Bu nedenle ilk iş Aşama 1'deki GTK test çakışmasını düzeltmek ve tüm CI'ı yeniden doğrulamaktır.
+- GTK4 canlı harita ve izleme lifecycle entegrasyon testi başarılı.
+- GNOME 51 Flatpak build, kurulum ve sandbox smoke testleri başarılı.
+- Tüm CI işleri başarılı: https://github.com/Praxis1071/netfather/actions/runs/48016232330
 
-**İlk geliştirme:** GTK entegrasyon testinde her parametre kombinasyonu için benzersiz test application ID kullan; testleri ve tüm CI'ı yeniden çalıştır.
+**Sıradaki öncelik:** Aşama 1 kapsamında MonitoringController ve rtnetlink event socket lifecycle/hata toparlama davranışlarının kaynak kod ve testlerle derin incelenmesi.
 
 
 ### İlk geliştirme kaydı — GTK test kimliği
 
-- Araştırma: GApplication kayıt sırasında uygulama kimliğinden türetilen D-Bus nesne yolunu dışa aktarır. Bu nedenle NON_UNIQUE kullanılsa bile aynı test sürecindeki ayrı uygulama nesneleri için aynı nesne yolunu tekrar kullanmak çakışma yaratabilir.
-- Çözüm: GTK entegrasyon testindeki application ID artık dil, tema ve pencere genişliği parametrelerini içeriyor; her parametre kombinasyonu ayrı D-Bus nesne yolu kullanıyor.
+- İlk inceleme: GApplication, kayıt sırasında uygulama kimliğinden türetilen D-Bus nesne yolunu dışa aktarır. Bu nedenle NON_UNIQUE kullanılsa bile aynı test sürecindeki ayrı uygulama nesneleri aynı nesne yolunu kullanırsa çakışabilir.
+- İlk deneme cbee3cd696b269cab0b60ed1d9abfd00c9ab9de7 benzersiz ID üretti ancak NetFather ve FlowTest bileşenlerindeki büyük harfler nedeniyle GIO tarafından geçersiz sayıldı. CI logu bu hatayı ortaya çıkardı; bu deneme başarılı kabul edilmedi.
+- İkinci araştırma: GIO application ID kuralları doğrulandı. ID en az iki nokta ile ayrılmış bileşen içermeli; her bileşen harf/rakam/alt çizgi/tire karakterlerinden oluşmalı ve rakamla başlamamalı. Flatpak/D-Bus uyumluluğu için tire kullanılmaması öneriliyor.
+- Son çözüm: org.praxis1071.netfather.flowtest.{language}.{theme}.w{width}. Böylece tüm bileşenler geçerli ve her parametre kombinasyonu benzersiz D-Bus nesne yolu oluşturuyor.
 - Resmî kaynaklar:
   - https://docs.gtk.org/gio/method.Application.register.html
   - https://docs.gtk.org/gio/class.Application.html
   - https://docs.gtk.org/gio/method.Application.get_dbus_object_path.html
+  - https://developer.gnome.org/documentation/tutorials/application-id.html
+  - https://docs.gtk.org/gio/type_func.Application.id_is_valid.html
   - https://pygobject.gnome.org/tutorials/gtk4/application.html
 - Kod değişikliği: tests/integration/test_gtk_live_monitor.py
-- Commit: cbee3cd696b269cab0b60ed1d9abfd00c9ab9de7
-- CI: https://github.com/Praxis1071/netfather/actions/runs/48015924855 — doğrulama bekleniyor.
-- Bu düzeltme yalnızca test fixture'ını değiştirir; uygulama çalışma koduna dokunulmamıştır.
+- Başarılı düzeltme commit'i: 3017b360584f5fd6a8dd2fb9a64c3b74e8dd93b6.
+- Başarılı tam CI: https://github.com/Praxis1071/netfather/actions/runs/48016232330 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işlerinin tamamı başarılı.
+- Yalnızca test fixture'ı değiştirildi; uygulama runtime koduna dokunulmadı.
