@@ -146,3 +146,72 @@ def test_probe_engine_rejects_invalid_limits_before_opening_socket():
 
     with pytest.raises(ValueError):
         probe_ipv4_targets("192.0.2.1", ["192.0.2.2"], timeout=0)
+
+
+def test_periodic_worker_runs_plan_off_caller_thread_and_stops_cleanly():
+    import threading
+    from network.discovery import IPv4DiscoveryWorker
+
+    finished = threading.Event()
+    results = []
+    caller_thread = threading.current_thread()
+
+    def fake_probe(local_ip, targets, *, stop_event):
+        assert local_ip == "192.0.2.1"
+        assert targets == ("192.0.2.2", "192.0.2.3")
+        assert threading.current_thread() is not caller_thread
+        return ProbeSummary(("192.0.2.2",), attempted=2)
+
+    def on_result(token, summary, error):
+        results.append((token, summary, error))
+        finished.set()
+
+    worker = IPv4DiscoveryWorker(
+        on_result, interval_seconds=60, probe_runner=fake_probe
+    )
+    worker.set_context("192.0.2.1", 29, None, token=("wlan0", 4))
+    worker.start()
+    assert finished.wait(2)
+    worker.stop()
+
+    assert results == [
+        (("wlan0", 4), ProbeSummary(("192.0.2.2",), attempted=2), None)
+    ]
+    assert not worker.running
+
+
+def test_periodic_worker_cancels_old_context_and_ignores_its_results():
+    import threading
+    from network.discovery import IPv4DiscoveryWorker
+
+    started = threading.Event()
+    cancelled = threading.Event()
+    delivered = []
+
+    def fake_probe(local_ip, targets, *, stop_event):
+        if local_ip == "192.0.2.1":
+            started.set()
+            stop_event.wait(2)
+            cancelled.set()
+            return ProbeSummary(("192.0.2.2",), attempted=1, cancelled=True)
+        return ProbeSummary(("198.51.100.2",), attempted=1)
+
+    worker = IPv4DiscoveryWorker(
+        lambda token, summary, error: delivered.append((token, summary, error)),
+        interval_seconds=60,
+        probe_runner=fake_probe,
+    )
+    worker.set_context("192.0.2.1", 29, None, token="old")
+    worker.start()
+    assert started.wait(2)
+    worker.set_context("198.51.100.1", 29, None, token="new")
+    assert cancelled.wait(2)
+    # The new context is woken immediately after the cancelled sweep.
+    deadline = time.monotonic() + 2
+    while not delivered and time.monotonic() < deadline:
+        time.sleep(0.01)
+    worker.stop()
+
+    assert delivered == [
+        ("new", ProbeSummary(("198.51.100.2",), attempted=1), None)
+    ]
