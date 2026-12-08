@@ -241,6 +241,31 @@ class MonitoringController:
         address_key = f"{neighbor.interface_index}:{neighbor.address.lower()}"
         record = self._records.get(key)
 
+        if neighbor.deleted:
+            # RTM_DELNEIGH removes the address-to-link-layer mapping. Resolve
+            # the current owner by interface + protocol address, not lladdr.
+            matches = [
+                item for item in self._records.values()
+                if item.interface_index == neighbor.interface_index
+                and neighbor.address in item.addresses
+            ]
+            if len(matches) != 1:
+                return
+            record = matches[0]
+            record.addresses.discard(neighbor.address)
+            record.state = neighbor.state_name
+            if record.last_seen_monotonic is not None:
+                age = now - record.last_seen_monotonic
+                if age <= self.offline_after_seconds:
+                    record.status = "online"
+                elif record.state == "FAILED":
+                    record.status = "offline"
+                else:
+                    record.status = "unknown"
+            else:
+                record.status = "unknown"
+            return
+
         if neighbor.mac is None:
             # A neighbor update may omit lladdr. Reuse the known MAC identity
             # only when the address maps to one unambiguous record.
@@ -256,7 +281,10 @@ class MonitoringController:
             if len(matches) == 1:
                 record = matches[0]
                 key = record.key
-        elif address_key != key:
+        elif (
+            address_key != key
+            and not neighbor.state & (NUD_FAILED | NUD_INCOMPLETE)
+        ):
             # Promote an IP-only record when the kernel later supplies lladdr,
             # or merge it into an already-known record for that MAC.
             address_record = self._records.get(address_key)
@@ -307,7 +335,8 @@ class MonitoringController:
             self._records[key] = record
         record.interface = neighbor.interface or record.interface
         record.mac = neighbor.mac or record.mac
-        record.addresses.add(neighbor.address)
+        if not neighbor.state & (NUD_FAILED | NUD_INCOMPLETE):
+            record.addresses.add(neighbor.address)
         record.state = neighbor.state_name
         if neighbor.confirms_presence and not neighbor.deleted:
             record.last_seen_monotonic = now
