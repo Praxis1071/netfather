@@ -333,3 +333,59 @@ def test_controller_ignores_proxy_neighbor_entries():
     controller._apply_neighbor(proxy, now=10.0)
 
     assert controller._records == {}
+
+
+
+def test_controller_self_stop_cleans_session_before_restart():
+    first_snapshot = threading.Event()
+    second_snapshot = threading.Event()
+
+    class FakeEventSocket:
+        def open(self):
+            pass
+
+        def receive(self, timeout=None):
+            threading.Event().wait(timeout or 0)
+            return ()
+
+        def close(self):
+            pass
+
+    class FakeClient:
+        def get_snapshot(self):
+            return NetlinkSnapshot()
+
+    controller = MonitoringController(
+        interval_seconds=30,
+        client_factory=FakeClient,
+        event_socket_factory=FakeEventSocket,
+    )
+
+    def stop_from_worker(snapshot):
+        if not first_snapshot.is_set():
+            controller.stop()
+            first_snapshot.set()
+        else:
+            second_snapshot.set()
+
+    controller.subscribe(stop_from_worker)
+    controller._apply_neighbor(
+        _neighbor("192.168.1.44", NUD_REACHABLE), now=10.0
+    )
+
+    controller.start()
+    assert first_snapshot.wait(timeout=2)
+    first_thread = controller._thread
+    assert first_thread is not None
+    first_thread.join(timeout=2)
+    assert not first_thread.is_alive()
+    assert controller.snapshot is None
+    assert controller._records == {}
+
+    controller.start()
+    try:
+        assert second_snapshot.wait(timeout=2)
+        assert controller.snapshot is not None
+        assert controller.snapshot.devices == ()
+    finally:
+        controller.stop()

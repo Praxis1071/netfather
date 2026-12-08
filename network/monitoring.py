@@ -179,6 +179,18 @@ class MonitoringController:
                 )
                 self._thread.start()
 
+    def _clear_session_state(self) -> None:
+        # This also runs from the worker's finally block when a snapshot
+        # listener requests stop from that same worker thread.
+        with self._state_lock:
+            self._event_socket = None
+            self._records.clear()
+            self._context = None
+            self._active_interface = None
+            self._interface_names.clear()
+            self._snapshot = None
+            self._warnings = ()
+
     def stop(self) -> None:
         with self._lifecycle_lock:
             self._stop.set()
@@ -188,20 +200,14 @@ class MonitoringController:
                 event_socket.close()
             thread = self._thread
             if thread is threading.current_thread():
+                # Joining the current thread would deadlock. _run() performs
+                # the same session cleanup from its finally block instead.
                 return
             if thread is not None:
                 thread.join()
-            # A stopped session must not leak its previous device snapshot into
-            # the next session or leave stale devices visible during restart.
+            self._clear_session_state()
             with self._state_lock:
                 self._thread = None
-                self._event_socket = None
-                self._records.clear()
-                self._context = None
-                self._active_interface = None
-                self._interface_names.clear()
-                self._snapshot = None
-                self._warnings = ()
 
     def refresh_now(self) -> None:
         if self.running:
@@ -413,6 +419,10 @@ class MonitoringController:
                     self._reconcile()
                     next_reconcile = time.monotonic() + self.interval_seconds
         finally:
-            if event_socket is not None:
-                event_socket.close()
-            self._event_socket = None
+            try:
+                if event_socket is not None:
+                    event_socket.close()
+            finally:
+                self._event_socket = None
+                if self._stop.is_set():
+                    self._clear_session_state()
