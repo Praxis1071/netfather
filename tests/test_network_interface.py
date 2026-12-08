@@ -161,3 +161,21 @@ def test_local_ipv6_addresses_exclude_tentative_and_dadfailed(monkeypatch):
 
     monkeypatch.setattr(interface, "RtnetlinkClient", FakeClient)
     assert get_local_ipv6_addresses() == {"2001:db8::12"}
+
+
+def test_network_status_does_not_force_deprecated_route_preferred_source():
+    snapshot = NetlinkSnapshot(
+        links=(LinkInfo(4, "wlan0", 1, 1, True),),
+        addresses=(
+            AddressInfo(AF_INET6, 4, "wlan0", "2001:db8::10", 64, 0, IFA_F_DEPRECATED),
+            AddressInfo(AF_INET6, 4, "wlan0", "2001:db8::11", 64, 0),
+        ),
+        routes=(RouteInfo(
+            AF_INET6, 4, "wlan0", "::/0", "fe80::1", "2001:db8::10",
+            0, 254, 10, True,
+        ),),
+    )
+
+    status = _network_status_from_snapshot(snapshot)
+
+    assert status.local_ip == "2001:db8::11"
