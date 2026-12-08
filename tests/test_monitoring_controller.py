@@ -893,7 +893,9 @@ def test_active_probe_result_enters_inventory_and_is_promoted_to_mac_identity():
         gateway="192.168.1.1", prefix_length=24,
     )
     context = controller._context_for(network, 3)
-    token = (context, network.local_ip, 3)
+    token = (
+        context, network.local_ip, network.prefix_length, network.gateway, None, 3
+    )
     controller._context = context
     controller._discovery_context_token = token
     controller._active_interface = "wlan0"
@@ -948,12 +950,16 @@ def test_discovery_results_from_previous_network_context_are_ignored():
     controller._context = controller._context_for(new_network, 3)
     assert controller._context == controller._context_for(old_network, 3)
     controller._discovery_context_token = (
-        controller._context, new_network.local_ip, 3
+        controller._context, new_network.local_ip, new_network.prefix_length,
+        new_network.gateway, None, 3
     )
     controller._active_interface = "wlan0"
     controller._active_interface_index = 3
     controller._queue_discovery_result(
-        (controller._context, old_network.local_ip, 3),
+        (
+            controller._context, old_network.local_ip, old_network.prefix_length,
+            old_network.gateway, None, 3
+        ),
         ProbeSummary(("192.168.1.20",), attempted=1),
         None,
     )
