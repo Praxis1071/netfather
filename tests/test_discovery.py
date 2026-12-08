@@ -226,3 +226,16 @@ def test_periodic_worker_cancels_old_context_and_ignores_its_results():
     assert delivered == [
         ("new", ProbeSummary(("198.51.100.2",), attempted=1), None)
     ]
+
+
+def test_discovery_worker_stop_wakeup_is_race_safe_without_network_context():
+    for _ in range(30):
+        worker = IPv4DiscoveryWorker(
+            lambda *_args: None,
+            interval_seconds=60,
+            service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
+        )
+        worker.start()
+        worker.stop()
+        assert not worker.running
+        assert worker._context is None

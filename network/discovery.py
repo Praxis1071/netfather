@@ -329,6 +329,11 @@ class IPv4DiscoveryWorker:
     def _run(self) -> None:
         while not self._stop.is_set():
             with self._lock:
+                # Check stop before clearing the wake event. Otherwise a stop
+                # arriving after the loop condition but before this lock could
+                # be cleared and leave join() waiting forever.
+                if self._stop.is_set():
+                    break
                 # Clearing under the same lock used by set_context avoids
                 # losing a context-change wakeup between read and wait.
                 self._wake.clear()
