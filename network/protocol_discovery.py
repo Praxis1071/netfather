@@ -11,6 +11,8 @@ import socket
 import struct
 import threading
 import time
+import uuid
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
@@ -19,6 +21,11 @@ MDNS_MULTICAST = "224.0.0.251"
 MDNS_PORT = 5353
 SSDP_MULTICAST = "239.255.255.250"
 SSDP_PORT = 1900
+WSD_PORT = 3702
+SOAP_NAMESPACE = "https://www.w3.org/2003/05/soap-envelope"
+WSA_NAMESPACE = "https://schemas.xmlsoap.org/ws/2004/08/addressing"
+WSD_NAMESPACE = "https://schemas.xmlsoap.org/ws/2005/04/discovery"
+WSDP_NAMESPACE = "https://schemas.xmlsoap.org/ws/2006/02/devprof"
 MDNS_META_SERVICE = "_services._dns-sd._udp.local"
 COMMON_MDNS_SERVICES = (
     "_http._tcp.local",
@@ -368,6 +375,133 @@ def discover_ssdp(
         udp_socket.close()
 
 
+
+def build_ws_discovery_probe(message_id: str | None = None) -> tuple[bytes, str]:
+    """Build a DPWS Device Probe using SOAP 1.2 and WS-Addressing."""
+    message_id = message_id or f"urn:uuid:{uuid.uuid4()}"
+    ET.register_namespace("soap", SOAP_NAMESPACE)
+    ET.register_namespace("wsa", WSA_NAMESPACE)
+    ET.register_namespace("wsd", WSD_NAMESPACE)
+    ET.register_namespace("wsdp", WSDP_NAMESPACE)
+
+    envelope = ET.Element(f"{{{SOAP_NAMESPACE}}}Envelope")
+    header = ET.SubElement(envelope, f"{{{SOAP_NAMESPACE}}}Header")
+    ET.SubElement(header, f"{{{WSA_NAMESPACE}}}To").text = (
+        "urn:schemas-xmlsoap-org:ws:2005:04:discovery"
+    )
+    ET.SubElement(header, f"{{{WSA_NAMESPACE}}}Action").text = (
+        "https://schemas.xmlsoap.org/ws/2005/04/discovery/Probe"
+    )
+    ET.SubElement(header, f"{{{WSA_NAMESPACE}}}MessageID").text = message_id
+    body = ET.SubElement(envelope, f"{{{SOAP_NAMESPACE}}}Body")
+    probe = ET.SubElement(body, f"{{{WSD_NAMESPACE}}}Probe")
+    ET.SubElement(probe, f"{{{WSD_NAMESPACE}}}Types").text = "wsdp:Device"
+    return ET.tostring(envelope, encoding="utf-8", xml_declaration=True), message_id
+
+
+def parse_ws_discovery_response(
+    packet: bytes,
+    source_ip: str,
+    network: ipaddress.IPv4Network,
+    expected_message_id: str,
+) -> str | None:
+    """Accept only a correlated WS-Discovery ProbeMatches from this subnet."""
+    try:
+        source = ipaddress.IPv4Address(source_ip)
+    except ipaddress.AddressValueError:
+        return None
+    if source not in network or not packet or len(packet) > 16_384:
+        return None
+    upper = packet.upper()
+    if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
+        return None
+    try:
+        root = ET.fromstring(packet)
+    except ET.ParseError:
+        return None
+
+    root_namespace = root.tag[1:].split("}", 1)[0] if root.tag.startswith("{") else ""
+    if root.tag.rsplit("}", 1)[-1] != "Envelope" or root_namespace != SOAP_NAMESPACE:
+        return None
+
+    related = False
+    has_probe_match = False
+    allowed_wsa = {
+        WSA_NAMESPACE,
+        "http://schemas.xmlsoap.org/ws/2004/08/addressing",
+        "http://www.w3.org/2005/08/addressing",
+    }
+    allowed_wsd = {
+        WSD_NAMESPACE,
+        "http://schemas.xmlsoap.org/ws/2005/04/discovery",
+        "http://docs.oasis-open.org/ws-dd/ns/discovery/2009/01",
+    }
+    for element in root.iter():
+        if not isinstance(element.tag, str) or not element.tag.startswith("{"):
+            continue
+        namespace, local_name = element.tag[1:].split("}", 1)
+        if local_name == "RelatesTo" and namespace in allowed_wsa:
+            related = (element.text or "").strip() == expected_message_id
+        elif local_name == "ProbeMatches" and namespace in allowed_wsd:
+            has_probe_match = any(
+                child.tag == f"{{{namespace}}}ProbeMatch"
+                for child in element
+            )
+    return str(source) if related and has_probe_match else None
+
+
+def discover_ws_discovery(
+    local_ip: str,
+    prefix_length: int,
+    *,
+    timeout: float = 3.0,
+    stop_event: threading.Event | None = None,
+    socket_factory: Callable = socket.socket,
+    select_fn: Callable = select.select,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> tuple[str, ...]:
+    """Send a link-local WS-Discovery Probe and collect correlated unicast matches."""
+    if timeout <= 0:
+        raise ValueError("WS-Discovery timeout must be positive")
+    local = ipaddress.IPv4Address(local_ip)
+    network = ipaddress.ip_network(f"{local}/{prefix_length}", strict=False)
+    cancelled = stop_event or threading.Event()
+    udp_socket = socket_factory(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    found: set[str] = set()
+    try:
+        udp_socket.setblocking(False)
+        udp_socket.setsockopt(
+            socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(str(local))
+        )
+        udp_socket.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
+        udp_socket.bind((str(local), 0))
+        request, message_id = build_ws_discovery_probe()
+        udp_socket.sendto(request, (SSDP_MULTICAST, WSD_PORT))
+        deadline = monotonic() + min(timeout, 4.0)
+        packets = 0
+        while not cancelled.is_set() and monotonic() < deadline and packets < 64:
+            remaining = deadline - monotonic()
+            readable, _writable, _errors = select_fn(
+                [udp_socket], [], [], min(0.1, max(0.0, remaining))
+            )
+            if not readable:
+                continue
+            try:
+                packet, sender = udp_socket.recvfrom(16_384)
+            except BlockingIOError:
+                continue
+            packets += 1
+            if len(sender) < 2 or sender[1] != WSD_PORT:
+                continue
+            address = parse_ws_discovery_response(
+                packet, sender[0], network, message_id
+            )
+            if address:
+                found.add(address)
+        return tuple(sorted(found, key=lambda value: int(ipaddress.IPv4Address(value))))
+    finally:
+        udp_socket.close()
+
 def discover_ipv4_services(
     local_ip: str,
     prefix_length: int,
@@ -380,7 +514,11 @@ def discover_ipv4_services(
     cancelled = stop_event or threading.Event()
     found: set[str] = set()
     warnings: list[str] = []
-    for label, discover in (("mDNS", mdns_discover), ("SSDP", ssdp_discover)):
+    for label, discover in (
+        ("mDNS", mdns_discover),
+        ("SSDP", ssdp_discover),
+        ("WS-Discovery", discover_ws_discovery),
+    ):
         if cancelled.is_set():
             break
         try:

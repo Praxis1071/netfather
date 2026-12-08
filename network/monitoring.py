@@ -480,7 +480,6 @@ class MonitoringController:
         self, context: object, summary: ProbeSummary | None, error: str | None
     ) -> None:
         self._discovery_results.put((context, summary, error))
-        self._refresh.set()
 
     def _apply_probe_result(self, address: str, now: float) -> None:
         if self._active_interface_index is None:
@@ -629,7 +628,6 @@ class MonitoringController:
                 else:
                     self._stop.wait(0.5)
 
-                self._drain_discovery_results()
                 now = time.monotonic()
                 if self._refresh.is_set() or now >= next_reconcile:
                     self._refresh.clear()
@@ -637,6 +635,11 @@ class MonitoringController:
                         break
                     self._reconcile()
                     next_reconcile = time.monotonic() + self.interval_seconds
+                # Reconcile network/interface changes before applying queued
+                # discovery results, especially DHCP address changes within
+                # the same subnet where the record context itself is stable.
+                if not self._stop.is_set():
+                    self._drain_discovery_results()
         finally:
             self._discovery_worker.stop()
             try:

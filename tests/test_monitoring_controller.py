@@ -937,14 +937,23 @@ def test_active_probe_timeout_never_marks_device_offline():
 
 def test_discovery_results_from_previous_network_context_are_ignored():
     controller = MonitoringController()
-    controller._context = ("wlan0", 3, "192.168.1.0/24", "192.168.1.1")
+    old_network = NetworkStatus(
+        interface="wlan0", local_ip="192.168.1.10",
+        gateway="192.168.1.1", prefix_length=24,
+    )
+    new_network = NetworkStatus(
+        interface="wlan0", local_ip="192.168.1.99",
+        gateway="192.168.1.1", prefix_length=24,
+    )
+    controller._context = controller._context_for(new_network, 3)
+    assert controller._context == controller._context_for(old_network, 3)
     controller._discovery_context_token = (
-        controller._context, "192.168.1.99", 3
+        controller._context, new_network.local_ip, 3
     )
     controller._active_interface = "wlan0"
     controller._active_interface_index = 3
     controller._queue_discovery_result(
-        (controller._context, "192.168.1.10", 3),
+        (controller._context, old_network.local_ip, 3),
         ProbeSummary(("192.168.1.20",), attempted=1),
         None,
     )
@@ -971,3 +980,16 @@ def test_successful_active_probe_overrides_stale_failed_neighbor_evidence():
 
     assert record.status == "unknown"
     assert record.state == "ICMP_ECHO_REPLY"
+
+
+def test_queued_discovery_result_does_not_force_unrelated_kernel_snapshot():
+    from network.discovery import ProbeSummary
+
+    controller = MonitoringController()
+    controller._refresh.clear()
+
+    controller._queue_discovery_result(
+        ("context",), ProbeSummary(("192.0.2.2",), attempted=1), None
+    )
+
+    assert not controller._refresh.is_set()

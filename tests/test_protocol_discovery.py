@@ -8,10 +8,12 @@ from network.protocol_discovery import (
     ServiceDiscoverySummary,
     build_mdns_query,
     build_ssdp_search,
+    build_ws_discovery_probe,
     decode_dns_name,
     discover_ipv4_services,
     parse_mdns_response,
     parse_ssdp_response,
+    parse_ws_discovery_response,
 )
 
 
@@ -124,3 +126,36 @@ def test_mdns_and_ssdp_discovery_are_isolated_when_one_protocol_fails():
         addresses=("192.168.1.20",),
         warnings=("SSDP discovery unavailable: multicast blocked",),
     )
+
+
+def test_ws_discovery_probe_contains_dpws_device_type_and_unique_message_id():
+    import xml.etree.ElementTree as ET
+
+    payload, message_id = build_ws_discovery_probe("urn:uuid:netfather-test")
+    root = ET.fromstring(payload)
+    tags = {element.tag.rsplit("}", 1)[-1]: (element.text or "").strip() for element in root.iter()}
+
+    assert message_id == "urn:uuid:netfather-test"
+    assert tags["To"] == "urn:schemas-xmlsoap-org:ws:2005:04:discovery"
+    assert tags["Action"].endswith("/Probe")
+    assert tags["MessageID"] == message_id
+    assert tags["Types"] == "wsdp:Device"
+
+
+def test_ws_discovery_parser_requires_correlated_probe_match_from_local_subnet():
+    message_id = "urn:uuid:netfather-test"
+    response = (
+        b'<s:Envelope xmlns:s="https://www.w3.org/2003/05/soap-envelope" '
+        b'xmlns:a="https://schemas.xmlsoap.org/ws/2004/08/addressing" '
+        b'xmlns:d="https://schemas.xmlsoap.org/ws/2005/04/discovery">'
+        b'<s:Header><a:RelatesTo>urn:uuid:netfather-test</a:RelatesTo></s:Header>'
+        b'<s:Body><d:ProbeMatches><d:ProbeMatch><d:XAddrs>'
+        b'http://192.168.1.20/device</d:XAddrs></d:ProbeMatch></d:ProbeMatches></s:Body>'
+        b'</s:Envelope>'
+    )
+    network = ipaddress.ip_network("192.168.1.0/24")
+
+    assert parse_ws_discovery_response(response, "192.168.1.20", network, message_id) == "192.168.1.20"
+    assert parse_ws_discovery_response(response, "192.168.2.20", network, message_id) is None
+    assert parse_ws_discovery_response(response, "192.168.1.20", network, "urn:uuid:other") is None
+    assert parse_ws_discovery_response(b"<not-xml", "192.168.1.20", network, message_id) is None
