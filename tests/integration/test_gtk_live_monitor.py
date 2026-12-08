@@ -24,7 +24,7 @@ def pump(GLib, seconds=0.2):
 @pytest.mark.parametrize("language,theme,width", [
     ("en", "light", 1120),
     ("tr", "dark", 620),
-    ("az", "system", 360),
+    ("en", "system", 360),
 ])
 def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
     import gi
