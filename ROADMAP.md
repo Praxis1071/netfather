@@ -169,13 +169,14 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: 62d01d0992ca13835739913ec47031e1939dac9c.
-- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48022213332.
-- Python 3.12, 3.13 ve 3.14: her birinde 91 passed, 4 skipped.
+- Güncel main commit: 1636c12c44f2337e6734d5540ddf47c9f804a868.
+- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48022788537.
+- Python 3.12, 3.13 ve 3.14: her birinde 94 passed, 4 skipped.
 - Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox NETLINK_ROUTE smoke testleri başarılı.
 - Rtnetlink adres parser'ı genişletilmiş IFA_FLAGS alanını koruyor; geçici/DAD başarısız IPv6 adresleri kullanılabilir adres seçiminden çıkarılıyor.
 - Deprecated IPv6 adresi tek aday değilse, adres seçimi deprecated olmayan adrese öncelik veriyor.
-- Aşama 2 kod tarafında ilk adres doğruluğu düzeltmesi tamamlandı; gerçek host testleri henüz yapılmadı.
+- Neighbor kimliği, MAC bilgisinin sonradan gelmesi veya geçici olarak eksik olması durumunda mevcut IP kaydıyla eşleştiriliyor; MAC anahtarlı kayıtlar gereksiz yere çoğaltılmıyor.
+- Aşama 2 kod tarafında adres seçimi ve neighbor kimliği için ilk düzeltmeler/testler tamamlandı; gerçek host testleri henüz yapılmadı.
 
 **Sıradaki öncelik:** Aşama 2'de gerçek CachyOS/Arch host üzerinde Ethernet/Wi-Fi, IPv4/IPv6, DHCP ve interface değişimi doğrulaması. Bu testler mock/CI ile tamamlanmış sayılmayacak.
 
@@ -318,3 +319,21 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48022213332 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
 - Her Python sürümünde test özeti: 91 passed, 4 skipped.
 - Sınır: Bu değişiklik adres bayraklarının doğru yorumlanmasını sağlar; gerçek CachyOS host üzerinde DHCP, Wi-Fi roaming ve interface değişimi doğrulaması henüz yapılmadı.
+
+
+### Onuncu geliştirme kaydı — neighbor cihaz kimliğinin MAC geçişlerinde korunması
+
+- Kod incelemesi: MonitoringController neighbor kayıt anahtarını MAC mevcutsa MAC, değilse interface index + IP üzerinden üretiyordu. Bir cihaz ilk bildirildiğinde NDA_LLADDR yoksa IP tabanlı kayıt oluşuyor; sonraki RTM_NEWNEIGH mesajında MAC gelince farklı anahtar üretilip aynı cihaz ikinci kez eklenebiliyordu. Tersi durumda, MAC bilinen cihaz için sonraki mesajda lladdr yoksa IP tabanlı ikinci kayıt oluşabiliyordu.
+- Araştırma: ip-neighbour(8), neighbor girdilerinde lladdr bilgisinin bulunmayabileceğini ve neighbor kayıtlarının güncellenebildiğini açıklar. rtnetlink(7) RTM_NEWNEIGH/DELNEIGH olaylarının ve NDA_LLADDR niteliğinin rolünü tanımlar. Kernel neighbor subsystem kaynak kodu neighbor değişikliklerinin userspace'e RTM_NEWNEIGH bildirimleriyle iletilebildiğini gösterir.
+- Çözüm: Aynı interface index + IP için tekil mevcut kayıt varsa lladdr'siz güncelleme bu kimliği korur. MAC sonradan geldiğinde IP tabanlı kayıt MAC anahtarına yükseltilir; hedef MAC kaydı zaten varsa adresler birleştirilir ve en güncel görülme bilgisi korunur.
+- Regresyon testleri: MAC sonradan geldiğinde kimliğin yükseltilmesi; mevcut MAC kaydıyla birleştirme; sonraki güncellemede lladdr eksik olsa da bilinen MAC kimliğinin korunması.
+- Değişen dosyalar: network/monitoring.py, tests/test_monitoring_controller.py.
+- Kod commit'i: ce9a34527a05bda56a818a9a6d72b0ffc7f43010.
+- Test commit'i: 1636c12c44f2337e6734d5540ddf47c9f804a868.
+- Resmî/teknik kaynaklar:
+  - https://www.man7.org/linux/man-pages/man8/ip-neighbour.8.html
+  - https://man7.org/linux/man-pages/man7/rtnetlink.7.html
+  - https://github.com/torvalds/linux/blob/master/net/core/neighbour.c
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48022788537 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak build/sandbox işleri başarılı.
+- Her Python sürümünde test özeti: 94 passed, 4 skipped.
+- Sınır: Bu eşleştirme yalnızca aynı interface + IP için tekil aday bulunduğunda güvenlidir. MAC randomization, aynı IP'nin birden fazla neighbor kimliğinde görünmesi ve gerçek Ethernet/Wi-Fi geçişleri için host doğrulaması hâlâ gereklidir.
