@@ -169,13 +169,13 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: 3017b360584f5fd6a8dd2fb9a64c3b74e8dd93b6.
+- Güncel main commit: d87c3393aa0fa1bd2be7c079d9dcc9b9afa74002.
 - GTK entegrasyon testindeki D-Bus application ID çakışması giderildi.
 - Python 3.12, 3.13 ve 3.14 testleri başarılı.
 - Sistem Python entry-point kontrolü başarılı.
 - GTK4 canlı harita ve izleme lifecycle entegrasyon testi başarılı.
 - GNOME 51 Flatpak build, kurulum ve sandbox smoke testleri başarılı.
-- Tüm CI işleri başarılı: https://github.com/Praxis1071/netfather/actions/runs/48016232330
+- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48016795355
 
 **Sıradaki öncelik:** Aşama 1 kapsamında MonitoringController ve rtnetlink event socket lifecycle/hata toparlama davranışlarının kaynak kod ve testlerle derin incelenmesi.
 
@@ -197,3 +197,18 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Başarılı düzeltme commit'i: 3017b360584f5fd6a8dd2fb9a64c3b74e8dd93b6.
 - Başarılı tam CI: https://github.com/Praxis1071/netfather/actions/runs/48016232330 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işlerinin tamamı başarılı.
 - Yalnızca test fixture'ı değiştirildi; uygulama runtime koduna dokunulmadı.
+
+
+### İkinci geliştirme kaydı — event socket receive/close yarışı
+
+- Kod incelemesi: MonitoringController worker thread'i RtnetlinkEventSocket.receive() içindeyken stop() başka thread'den close() çağırabilir. receive() önce self._socket değerini kontrol edip sonraki satırlarda yeniden okuduğu için close() araya girerse ikinci erişim None.recvfrom biçiminde AttributeError üretebilir. _run() yalnızca OSError/ValueError yakaladığı için bu beklenmeyen istisna worker thread'inden dışarı sızabilir.
+- Araştırma: Python socket belgeleri close() sonrasında socket nesnesi üzerindeki işlemlerin başarısız olacağını belirtir; Linux close(2) belgesi başka bir thread'in aynı descriptor üzerinde bloklu I/O yaparken kapatmanın platforma göre farklı davranabileceğini, Linux'ta bloklu sistem çağrısının close sonrasında tamamlanabileceğini açıklar. Bu nedenle kod, aynı socket nesnesini yerel değişkende tutmalı ve beklenen kapatma yarışını OSError olarak üst lifecycle katmanına bırakmalıdır.
+- Çözüm: receive() socket referansını bir kez yerel değişkene alır; timeout ayarı ve recvfrom aynı nesne üzerinde yapılır. close() nesne alanını temizlese bile Python seviyesinde None üzerinden ikinci erişim oluşmaz.
+- Regresyon testi: settimeout sırasında close() çağıran deterministik fake socket, receive() metodunun AttributeError yerine beklenen OSError üretmesini doğrular.
+- Resmî kaynaklar:
+  - https://docs.python.org/3/library/socket.html
+  - https://man7.org/linux/man-pages/man2/close.2.html
+- Değişen dosyalar: network/rtnetlink.py, tests/test_rtnetlink_socket.py
+- Commit: d87c3393aa0fa1bd2be7c079d9dcc9b9afa74002.
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48016795355 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
+- Sınır: Bu değişiklik yalnızca event socket referansının kapanma yarışını giderir; MonitoringController'ın tüm lifecycle ve hata toparlama kapsamı henüz tamamlanmış sayılmaz.
