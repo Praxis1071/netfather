@@ -883,3 +883,70 @@ def test_ipv6_neighbor_deletion_removes_only_ipv6_address_from_dual_stack_device
     assert len(snapshot.devices) == 1
     assert snapshot.devices[0].addresses == ("192.168.1.20",)
     assert snapshot.devices[0].status == "online"
+
+
+def test_active_probe_result_enters_inventory_and_is_promoted_to_mac_identity():
+    controller = MonitoringController(offline_after_seconds=45)
+    network = NetworkStatus(
+        interface="wlan0", local_ip="192.168.1.10",
+        gateway="192.168.1.1", prefix_length=24,
+    )
+    token = controller._context_for(network, 3)
+    controller._context = token
+    controller._active_interface = "wlan0"
+    controller._active_interface_index = 3
+
+    controller._queue_discovery_result(
+        token,
+        __import__("network.discovery", fromlist=["ProbeSummary"]).ProbeSummary(
+            ("192.168.1.20",), attempted=1
+        ),
+        None,
+    )
+    controller._drain_discovery_results()
+
+    snapshot = controller.snapshot
+    assert snapshot is not None
+    assert snapshot.online_count == 1
+    assert snapshot.devices[0].ip == "192.168.1.20"
+    assert snapshot.devices[0].mac is None
+    assert snapshot.devices[0].state == "ICMP_ECHO_REPLY"
+
+    controller._apply_neighbor(
+        _neighbor("192.168.1.20", NUD_REACHABLE), now=20.0
+    )
+    snapshot = controller._make_snapshot(network)
+    assert len(snapshot.devices) == 1
+    assert snapshot.devices[0].mac == "aa:bb:cc:dd:ee:01"
+    assert snapshot.devices[0].addresses == ("192.168.1.20",)
+
+
+def test_active_probe_timeout_never_marks_device_offline():
+    controller = MonitoringController(offline_after_seconds=45)
+    controller._active_interface = "wlan0"
+    controller._active_interface_index = 3
+    controller._apply_probe_result("192.168.1.20", now=10.0)
+
+    controller._age_records(now=56.0)
+
+    record = next(iter(controller._records.values()))
+    assert record.status == "unknown"
+    assert record.status != "offline"
+
+
+def test_discovery_results_from_previous_network_context_are_ignored():
+    from network.discovery import ProbeSummary
+
+    controller = MonitoringController()
+    controller._context = ("wlan0", 3, "192.168.1.0/24", "192.168.1.1")
+    controller._active_interface = "wlan0"
+    controller._active_interface_index = 3
+    controller._queue_discovery_result(
+        ("old-context",),
+        ProbeSummary(("192.168.1.20",), attempted=1),
+        None,
+    )
+
+    controller._drain_discovery_results()
+
+    assert controller._records == {}
