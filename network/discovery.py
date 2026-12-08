@@ -247,3 +247,112 @@ def probe_ipv4_targets(
         attempted=attempted,
         cancelled=cancelled.is_set(),
     )
+
+
+class IPv4DiscoveryWorker:
+    """Own a cancellable periodic scan thread, isolated from the GTK/event loop.
+
+    Context tokens are opaque to this class. A changed token cancels the
+    in-flight sweep so results from an old interface or DHCP network cannot
+    be published into the new monitoring session.
+    """
+
+    def __init__(
+        self,
+        on_result: Callable[[object, ProbeSummary | None, str | None], None],
+        *,
+        interval_seconds: float = 30.0,
+        probe_runner: Callable = probe_ipv4_targets,
+    ) -> None:
+        if interval_seconds <= 0:
+            raise ValueError("discovery interval must be positive")
+        self.on_result = on_result
+        self.interval_seconds = interval_seconds
+        self.probe_runner = probe_runner
+        self._lock = threading.RLock()
+        self._context: tuple[str, int, str | None, object] | None = None
+        self._wake = threading.Event()
+        self._stop = threading.Event()
+        self._active_cancel = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    @property
+    def running(self) -> bool:
+        return self._thread is not None and self._thread.is_alive()
+
+    def set_context(
+        self,
+        local_ip: str | None,
+        prefix_length: int | None,
+        gateway: str | None,
+        token: object,
+    ) -> None:
+        context = None
+        if local_ip is not None and prefix_length is not None:
+            context = (local_ip, prefix_length, gateway, token)
+        with self._lock:
+            if context == self._context:
+                return
+            self._context = context
+            self._active_cancel.set()
+            self._wake.set()
+
+    def start(self) -> None:
+        with self._lock:
+            if self.running:
+                return
+            self._stop.clear()
+            self._wake.set()
+            self._thread = threading.Thread(
+                target=self._run, name="netfather-ipv4-discovery", daemon=True
+            )
+            self._thread.start()
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stop.set()
+            self._active_cancel.set()
+            self._wake.set()
+            thread = self._thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join()
+        with self._lock:
+            if thread is not threading.current_thread():
+                self._thread = None
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            with self._lock:
+                # Clearing under the same lock used by set_context avoids
+                # losing a context-change wakeup between read and wait.
+                self._wake.clear()
+                context = self._context
+                cancel = threading.Event()
+                self._active_cancel = cancel
+            if context is None:
+                self._wake.wait()
+                continue
+
+            local_ip, prefix_length, gateway, token = context
+            try:
+                plan = plan_ipv4_discovery(local_ip, prefix_length, gateway)
+                if not plan.enabled:
+                    self.on_result(token, None, plan.skipped_reason)
+                else:
+                    summary = self.probe_runner(
+                        local_ip, plan.targets, stop_event=cancel
+                    )
+                    if not cancel.is_set() and not self._stop.is_set():
+                        with self._lock:
+                            current = self._context
+                        if current == context:
+                            self.on_result(token, summary, None)
+            except (OSError, ValueError) as exc:
+                if not cancel.is_set() and not self._stop.is_set():
+                    with self._lock:
+                        current = self._context
+                    if current == context:
+                        self.on_result(token, None, str(exc))
+
+            if not self._stop.is_set():
+                self._wake.wait(self.interval_seconds)
