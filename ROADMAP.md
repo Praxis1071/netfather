@@ -68,13 +68,14 @@ Mevcut pasif keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. 
 - [ ] MAC randomization ve çoklu IP durumlarında cihaz kimliği modelini değerlendir.
 - [ ] Online/offline/unknown geçişlerinde yanlış pozitifleri önle.
 - [ ] Neighbor kaydının yokluğunu tek başına offline kanıtı sayma.
-- [ ] **Aktif IPv4 keşif motoru:** bağlı arayüzün on-link IPv4 subnet'ini hesapla; network/broadcast/gateway/local adreslerini doğru ele al; çok büyük subnetlerde güvenli hedef üst sınırı uygula.
-- [ ] **Ayrıcalıksız probe:** Linux ICMP datagram/ping socket kullanılabilirliğini runtime'da kontrol et; izin yoksa root isteme veya yetki yükseltme, pasif keşfe geri dön ve kullanıcıya nedeni bildir.
-- [ ] **Sürekli keşif döngüsü:** ilk keşfi hızlı başlat; sonraki turları aralıklı, artımlı ve rate-limit'li çalıştır; ağ/arayüz değişince iptal edip yeni subnet için yeniden planla.
-- [ ] **Yanıt korelasyonu:** probe ID/sequence, hedef IP, zaman aşımı ve arayüz bağlamını doğrula; gecikmiş veya eski ağdan gelen yanıtları yeni cihaza bağlama.
-- [ ] **Presence semantiği:** başarılı probe veya güncel neighbor REACHABLE kanıtı online olabilir; tek probe timeout'u offline değildir. Offline için birden fazla tur, grace ve açık negatif kanıt gerekir.
-- [ ] **IPv6 keşif stratejisi:** devasa prefix taraması yapma; NDP cache/event, on-link gözlemlenmiş adresler ve standart multicast tabanlı keşif yöntemlerini ayrı değerlendir.
-- [ ] **Yük ve güvenlik sınırları:** eşzamanlı probe sayısı, saniyelik paket hızı, subnet büyüklüğü, toplam tur süresi ve stop/close davranışı testlerle sabitlenir.
+- [x] **Aktif IPv4 hedef planlayıcısı:** bağlı arayüzün on-link subnet'ini hesaplar; network/broadcast/gateway/local adreslerini atlar; 4096 hedef sınırı aşılırsa kısmi tarama yerine turu reddeder.
+- [x] **Ayrıcalıksız ICMP probe:** Linux `SOCK_DGRAM/IPPROTO_ICMP` ping socket'i runtime'da açıp aktif local IPv4 adresine bind eder; raw socket/root/pkexec kullanmaz. Socket izni yoksa pasif gözlem sürer ve UI uyarı gösterir.
+- [x] **Sürekli IPv4 keşif işçisi:** GTK ve rtnetlink event döngüsünden ayrı thread'de çalışır; 30 saniyelik turlarla tekrarlar; ağ bağlamı değişince aktif taramayı iptal eder.
+- [x] **Yanıt korelasyonu:** ICMP Echo Reply tipi/kodu, sıra numarası, kaynak IP ve mevcut ağ bağlamı doğrulanır; eski ağdan gelen sonuçlar atılır.
+- [x] **Yük sınırları:** tur başına en fazla 4096 hedef, 64 probe/saniye, 64 eşzamanlı istek ve 0.8 saniye yanıt süresi kullanılır; probe döngüsü iptal edilebilir.
+- [x] **Presence semantiği:** pozitif ICMP/neighbor kanıtı online yapar; timeout tek başına offline yapmaz; kanıt eskidiğinde unknown'a döner. Mevcut NUD_FAILED açık negatif kanıtı korunur.
+- [ ] **IPv6 aktif keşif:** /64 brute-force yapma; NDP cache/event, gözlemlenmiş IPv6 adresleri ve link-local ICMPv6 multicast yöntemlerini ayrı uygula.
+- [ ] **Protokol tabanlı keşif:** mDNS/DNS-SD, SSDP/UPnP ve WS-Discovery gibi standart yerel-link keşiflerini ekle; bunların yalnızca kendini ilan eden servis/cihazları bulduğunu açıkça göster. TCP/UDP port taramasına dönüştürme.
 - [ ] **Gerçek ağ doğrulaması:** ping kapalı cihaz, ICMP filtreleyen cihaz, uyuyan cihaz, DHCP değişimi, Wi-Fi roaming ve Flatpak sandbox senaryolarını gerçek hostta dene.
 
 **Tamamlanma ölçütü:** Gerçek ağ senaryoları belgelenmiş ve test edilmiş; durum semantiği yanlış kesinlik üretmiyor; keşif sınırları kullanıcıya açık.
@@ -520,3 +521,22 @@ Bu kayıt yalnızca kapsam ve mimari kararını belgeler; henüz aktif probe run
   - https://man7.org/linux/man-pages/man8/ping.8.html
   - https://www.rfc-editor.org/rfc/rfc4861
   - https://docs.flatpak.org/en/latest/sandbox-permissions.html
+
+### Aktif keşif geliştirme kaydı 2 — IPv4 ICMP motoru ve sürekli envanter entegrasyonu
+
+- Linux kernel kaynak kodu incelendi. Ping datagram soketi Echo Request başlığını kullanıcı alanından alır; kernel socket identifier ve checksum alanlarını üretir. Echo Reply, socket identifier/sequence eşleşmesiyle doğru sokete yönlendirilir.
+  - https://github.com/torvalds/linux/blob/master/net/ipv4/ping.c
+  - https://man7.org/linux/man-pages/man7/icmp.7.html
+- `network/discovery.py` içinde ICMP Echo Request oluşturma, Echo Reply doğrulama, ayrıcalıksız ping socket açma ve seçici tabanlı eşzamanlı probe döngüsü eklendi. Raw socket kullanılmaz. Socket açılamazsa `ProbeUnavailable` ile kontrollü fallback sağlanır.
+- IPv4 taraması seçili arayüzün local IP'sine bind edilir; yalnızca doğrudan bağlı subnet hedeflerini kullanır. Kernel'in hedefe paket gönderirken ARP komşu çözümlemesi yapması, mevcut rtnetlink neighbor event gözlemiyle birlikte değerlendirilir. Böylece ICMP Echo yanıtı vermeyen ancak ARP'ye yanıt veren cihazlar da neighbor tablosu üzerinden görülebilir.
+- Probe motoru 4096 hedef, 64 paket/saniye, 64 eşzamanlı istek ve 0.8 saniye yanıt süresi ile sınırlandırıldı. Yanıt kaynak IP'si ve ICMP sequence eşleşmesi doğrulanır; timeout negatif cihaz kanıtı sayılmaz.
+- `IPv4DiscoveryWorker` bağımsız thread'de periyodik tarama yapar. Arayüz/IP/subnet/gateway bağlamı değiştiğinde eski tarama iptal edilir. Sonuçlar thread-safe queue ile MonitoringController'a aktarılır; cihaz kayıtlarını yalnızca controller thread'i değiştirir.
+- Pozitif probe sonucu IP tabanlı geçici cihaz kaydı oluşturabilir; daha sonra MAC içeren rtnetlink neighbor olayı aynı kaydı MAC kimliğine yükseltir. Önceki ağ bağlamına ait geç gelen sonuçlar reddedilir.
+- UI, aktif keşif socket'i kullanılamadığında veya subnet güvenli hedef sınırını aştığında uyarıyı gösterir.
+- Regresyon testleri: paket başlığı, Echo Reply kaynak/sequence korelasyonu, sahte socket ile probe motoru, worker thread, context değişiminde iptal, stop/cleanup, envanter entegrasyonu, MAC kimliğine yükseltme ve timeout sonrası unknown durumu.
+- Değişen dosyalar: `network/discovery.py`, `network/monitoring.py`, `gui/topology_page.py`, `tests/test_discovery.py`, `tests/test_monitoring_controller.py`, `core/locales/en.json`, `core/locales/tr.json`.
+- Ana commit: `1e7413c9f1744844791e2a65b7f9b69b6b49e067`.
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48034387837 — Python 3.12/3.13/3.14 her birinde 124 passed, 4 skipped; sistem Python, GTK4 ve Flatpak build/sandbox işleri başarılı.
+- **Henüz doğrulanmayanlar:** gerçek CachyOS/Arch Wi-Fi/Ethernet LAN taraması; ICMP socket izninin farklı ping_group_range ayarlarında davranışı; IPv6 aktif keşif; mDNS/DNS-SD, SSDP ve WS-Discovery. CI testleri gerçek ev ağı cihaz envanteri testi değildir.
+- Sonraki adım: CachyOS üzerinde gerçek ağ doğrulaması için test planı ve socket yetenek raporu; ardından IPv6 ve protokol tabanlı yerel-link keşif katmanları.
+
