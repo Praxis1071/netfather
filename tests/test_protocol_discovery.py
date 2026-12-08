@@ -238,14 +238,6 @@ def test_ipv6_mdns_uses_multicast_scope_and_rejects_other_interfaces(
             self.closed = True
 
     fake = FakeSocket()
-    if discovery is discover_ws_discovery_ipv6:
-        from network import protocol_discovery
-        monkeypatch.setattr(
-            protocol_discovery,
-            "build_ws_discovery_probe",
-            lambda: (b"probe", "urn:uuid:netfather-test"),
-        )
-
     def fake_select(readers, _writers, _errors, wait):
         if readers[0].queue:
             return readers, [], []
@@ -326,6 +318,14 @@ def test_ipv6_multicast_discovery_is_scoped_to_selected_interface(
             self.closed = True
 
     fake = FakeSocket()
+    if discovery is discover_ws_discovery_ipv6:
+        from network import protocol_discovery
+        monkeypatch.setattr(
+            protocol_discovery,
+            "build_ws_discovery_probe",
+            lambda: (b"probe", "urn:uuid:netfather-test"),
+        )
+
 
     def fake_select(readers, _writers, _errors, wait):
         if readers[0].queue:
