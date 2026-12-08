@@ -967,7 +967,7 @@ def test_successful_active_probe_overrides_stale_failed_neighbor_evidence():
     record.status = "offline"
 
     controller._apply_probe_result("192.168.1.20", now=11.0)
-    controller._age_records(now=56.0)
+    controller._age_records(now=57.0)
 
     assert record.status == "unknown"
     assert record.state == "ICMP_ECHO_REPLY"
