@@ -169,9 +169,9 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit (bu kayıt öncesi): d28e44bed7312b1b8876160ceebd272dff93e382.
-- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48027411302.
-- Python 3.12, 3.13 ve 3.14: her birinde 100 passed, 4 skipped.
+- Güncel main commit (bu kayıt öncesi): 566629d14db425c0df8748e9418b5267eb05c013.
+- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48027840555.
+- Python 3.12, 3.13 ve 3.14: her birinde 101 passed, 4 skipped.
 - Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox NETLINK_ROUTE smoke testleri başarılı.
 - Rtnetlink adres parser'ı genişletilmiş IFA_FLAGS alanını koruyor; geçici/DAD başarısız IPv6 adresleri kullanılabilir adres seçiminden çıkarılıyor.
 - Deprecated IPv6 adresi tek aday değilse, adres seçimi deprecated olmayan adrese öncelik veriyor.
@@ -433,3 +433,24 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Test commit'i: 566629d14db425c0df8748e9418b5267eb05c013.
 - CI: https://github.com/Praxis1071/netfather/actions/runs/48027840555 — bu kayıt yazılırken beklemede; başarılı olduğu henüz iddia edilmemektedir.
 - Sınır: Simüle edilmiş event dispatch testi; gerçek interface unplug/replug veya Wi-Fi roaming doğrulaması değildir.
+
+
+### On yedinci geliştirme kaydı — link, address ve route olaylarının tamamı
+
+- Önceki RTM_NEWADDR/RTM_DELADDR testi genişletildi. Controller'ın RTM_NEWLINK, RTM_DELLINK, RTM_NEWADDR, RTM_DELADDR, RTM_NEWROUTE ve RTM_DELROUTE olaylarının her birinde yeniden snapshot isteği üretmesi doğrulandı.
+- Böylece interface kaldırma/ekleme, IP adresi değişimi ve varsayılan route değişimi aynı güvenli reconciliation yoluna yönlendirilir.
+- Kaynak: https://github.com/torvalds/linux/blob/master/include/uapi/linux/rtnetlink.h
+- Değişen dosya: tests/test_monitoring_controller.py.
+- Test commit'i: 566629d14db425c0df8748e9418b5267eb05c013.
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48027840555.
+- Python 3.12/3.13/3.14 testlerinin her birinde 101 passed, 4 skipped; sistem Python entry-point, GTK4 ve Flatpak build/sandbox işleri de başarılı.
+- Sınır: Event dispatch testleri simüle edilmiş mesajlarla çalışır; gerçek cihaz çıkarma/ekleme veya Wi-Fi roaming testi değildir.
+
+### On sekizinci geliştirme kaydı — gerçek kernel üzerinde controller lifecycle smoke testi
+
+- Flatpak CI'da mevcut gerçek NETLINK_ROUTE dump ve multicast soket kontrollerinin ardından MonitoringController doğrudan sandbox kernel'ine bağlanarak başlatılır.
+- Test, controller'ın gerçek kernel snapshot'ı yayımlamasını, event subscription'ı aktif tutmasını, ardından temiz biçimde stop olmasını ve worker thread/snapshot kaynaklarını bırakmasını doğrular.
+- Değişen dosya: .github/workflows/ci.yml.
+- Commit: 03c8ad07c9c461cea71902f70d302e05ccd9ab03.
+- CI: https://github.com/Praxis1071/netfather/actions/runs/48028203245 — bu kayıt sırasında beklemede; sonuç alınmadan başarılı sayılmayacak.
+- Sınır: Bu, GitHub Actions Ubuntu 24.04 Flatpak sandbox'ında gerçek kernel testi. Kullanıcının CachyOS makinesinde Ethernet/Wi-Fi, DHCP lease yenileme veya AP roaming testi yerine geçmez.
