@@ -126,3 +126,45 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
         theme_controller.cleanup()
         settings.set_property("gtk-enable-animations", animations_before)
         pump(GLib, 0.2)
+
+
+
+def test_application_shutdown_stops_monitor_and_releases_owned_resources():
+    import gi
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw
+    from gui.app import NetFatherApplication
+
+    Adw.init()
+    app = NetFatherApplication()
+    original_tasks = app.tasks
+    calls = []
+
+    class FakeMonitoring:
+        def stop(self):
+            calls.append("monitoring.stop")
+
+    class FakeTasks:
+        def shutdown(self):
+            calls.append("tasks.shutdown")
+
+    class FakeTheme:
+        def cleanup(self):
+            calls.append("theme.cleanup")
+
+    app.monitoring = FakeMonitoring()
+    app.tasks = FakeTasks()
+    app.theme = FakeTheme()
+
+    try:
+        app._on_shutdown(app)
+        app._on_shutdown(app)
+
+        assert app._shutdown_complete
+        assert calls == [
+            "monitoring.stop",
+            "tasks.shutdown",
+            "theme.cleanup",
+        ]
+    finally:
+        original_tasks.shutdown()
