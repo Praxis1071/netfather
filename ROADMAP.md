@@ -169,14 +169,15 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: 6f87a3d3e0aee7d275a4a7d9d6dc96d5e9f950fb.
-- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48023751364.
-- Python 3.12, 3.13 ve 3.14: her birinde 96 passed, 4 skipped.
+- Güncel main commit: d4ba19866da62c7cdce8f9df2bc8594fb7305a3b.
+- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48024226845.
+- Python 3.12, 3.13 ve 3.14: her birinde 98 passed, 4 skipped.
 - Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox NETLINK_ROUTE smoke testleri başarılı.
 - Rtnetlink adres parser'ı genişletilmiş IFA_FLAGS alanını koruyor; geçici/DAD başarısız IPv6 adresleri kullanılabilir adres seçiminden çıkarılıyor.
 - Deprecated IPv6 adresi tek aday değilse, adres seçimi deprecated olmayan adrese öncelik veriyor.
 - Neighbor kimliği, MAC bilgisinin sonradan gelmesi veya geçici olarak eksik olması durumunda mevcut IP kaydıyla eşleştiriliyor; MAC değiştiğinde aynı IP eski kayıttan ayrılıyor ve belirsiz lladdr'siz olaylarda kimlik tahmini yapılmıyor.
-- Aşama 2 kod tarafında adres seçimi ve neighbor kimliği için ilk düzeltmeler/testler tamamlandı; gerçek host testleri henüz yapılmadı.
+- RTM_DELNEIGH adres eşlemesini kaldırıyor fakat cihazın son görülme kaydını ve muhafazakâr presence durumunu koruyor; FAILED/INCOMPLETE olayları yeni IP/MAC sahipliği oluşturmuyor.
+- Aşama 2 kod tarafında adres seçimi, neighbor kimliği ve silme olayları için ilk düzeltmeler/testler tamamlandı; gerçek host testleri henüz yapılmadı.
 
 **Sıradaki öncelik:** Aşama 2'de gerçek CachyOS/Arch host üzerinde Ethernet/Wi-Fi, IPv4/IPv6, DHCP ve interface değişimi doğrulaması. Bu testler mock/CI ile tamamlanmış sayılmayacak.
 
@@ -357,3 +358,20 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48023751364 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak build/sandbox işleri başarılı.
 - Her Python sürümünde test özeti: 96 passed, 4 skipped.
 - Sınır: MAC değişiminin aynı fiziksel cihazdan mı yoksa IP'yi devralan başka cihazdan mı kaynaklandığı yalnızca neighbor tablosundan belirlenemez. Uygulama bu iki MAC kimliğini birleştirmez; gerçek Wi-Fi roaming, DHCP ve host geçiş testleri hâlâ gereklidir.
+
+
+### On ikinci geliştirme kaydı — RTM_DELNEIGH adres ilişkisinin temizlenmesi
+
+- Kod incelemesi: _apply_neighbor() deleted olaylarında da neighbor.address değerini kayda ekliyordu. Mevcut cihaz için RTM_DELNEIGH geldiğinde status unknown olabilse de silinmiş IP, cihazın addresses kümesinde kalıyordu. Ayrıca FAILED/INCOMPLETE bir olay, daha önce başka MAC'e ait olan IP'yi yeni MAC kaydına taşıma akışına girebiliyordu.
+- Araştırma: rtnetlink(7), RTM_DELNEIGH mesajını neighbor girdisinin kaldırılması olarak tanımlar. ip-neighbour(8), neighbor nesnesini protokol adresi ile link-layer adresi arasındaki binding olarak açıklar ve delete işleminin bu girdiyi kaldırdığını belirtir. DELNEIGH, cihazın fiziksel olarak kapandığının kanıtı değildir; yalnızca mevcut kernel neighbor eşlemesi kaldırılmıştır.
+- Çözüm: Silme olayında interface + protocol address ile tekil mevcut sahip bulunursa yalnızca IP adresi cihaz kaydından çıkarılır. Cihaz kaydı, son görülme zamanı ve presence grace semantiği korunur; belirsiz sahiplikte hiçbir kayıt değiştirilmez. FAILED/INCOMPLETE olayları MAC değişiminde eski IP sahipliğini taşımaz ve yeni adres eklemez.
+- Regresyon testleri: MAC bilgisi mevcut ve eksik RTM_DELNEIGH durumlarında adres ilişkisinin kaldırılması; son görülme grace süresi içinde status'un online kalması ve sonrasında unknown olması; FAILED farklı-MAC olayının mevcut IP eşlemesini çalmaması.
+- Değişen dosyalar: network/monitoring.py, tests/test_monitoring_controller.py.
+- Kod commit'i: 142549e03465a09cb235dcf715a43d2e3b5cb0b4.
+- Test commit'i: d4ba19866da62c7cdce8f9df2bc8594fb7305a3b.
+- Resmî kaynaklar:
+  - https://man7.org/linux/man-pages/man7/rtnetlink.7.html
+  - https://www.man7.org/linux/man-pages/man8/ip-neighbour.8.html
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48024226845 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak build/sandbox işleri başarılı.
+- Her Python sürümünde test özeti: 98 passed, 4 skipped.
+- Sınır: Neighbor girdisinin silinmesi cihazın offline olduğunu kanıtlamaz. Uygulama yalnızca o IP eşlemesini kaldırır; cihazı online/offline/unknown olarak sınıflandırma kuralları ayrı kalır. Gerçek host üzerinde event sıralaması ve yeniden öğrenilme davranışı ayrıca doğrulanmalıdır.
