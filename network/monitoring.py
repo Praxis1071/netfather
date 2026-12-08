@@ -13,6 +13,11 @@ from core.i18n import tr
 from network.discovery import IPv4DiscoveryWorker, ProbeSummary
 from network.interface import NetworkStatus, _network_status_from_snapshot
 from network.rtnetlink import (
+    AF_INET,
+    AF_INET6,
+    IFA_F_DADFAILED,
+    IFA_F_DEPRECATED,
+    IFA_F_TENTATIVE,
     NUD_FAILED,
     NUD_INCOMPLETE,
     NTF_PROXY,

@@ -1,8 +1,8 @@
-"""Bounded IPv4 discovery planning and unprivileged ICMP probing.
+"""Bounded local-network discovery using unprivileged Linux ping sockets.
 
-The probe transport uses Linux ping datagram sockets (SOCK_DGRAM/IPPROTO_ICMP),
-never raw sockets. Socket availability is runtime-dependent; callers must
-handle ProbeUnavailable and retain passive neighbor monitoring as fallback.
+IPv4 address sweeps, IPv6 link-local multicast probes, and standard mDNS/SSDP/
+WS-Discovery requests complement the passive rtnetlink neighbor monitor.
+No raw sockets, privileged operations, or IPv6 prefix enumeration are used.
 """
 from __future__ import annotations
 
