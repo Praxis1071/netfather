@@ -176,7 +176,7 @@ def test_ipv6_service_discovery_reports_addresses_and_isolates_errors():
         ws_discover=lambda *_args, **_kwargs: (),
     )
     assert result == ServiceDiscoverySummary(
-        addresses=("fe80::20", "192.168.1.20")
+        addresses=("192.168.1.20", "fe80::20")
     )
 
     unavailable = discover_ipv6_services(
