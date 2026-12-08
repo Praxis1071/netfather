@@ -7,6 +7,8 @@ from network.rtnetlink import (
     AF_INET,
     AF_INET6,
     IFA_ADDRESS,
+    IFA_FLAGS,
+    IFA_F_TENTATIVE,
     IFLA_IFNAME,
     NDA_DST,
     NDA_LLADDR,
@@ -158,3 +160,16 @@ def test_parse_proxy_neighbor_preserves_flag_for_monitor_filtering():
 def test_parse_invalid_family_returns_none():
     fixed = struct.pack("=BBBBI", 99, 24, 0, 0, 4)
     assert parse_address(_message(RTM_NEWADDR, fixed)) is None
+
+
+def test_parse_address_uses_extended_ifa_flags_over_legacy_byte():
+    fixed = struct.pack("=BBBBI", AF_INET6, 64, 0x08, 0, 7)
+    attrs = b"".join((
+        _attr(IFA_ADDRESS, socket.inet_pton(AF_INET6, "2001:db8::10")),
+        _attr(IFA_FLAGS, struct.pack("=I", IFA_F_TENTATIVE | 0x100)),
+    ))
+
+    address = parse_address(_message(RTM_NEWADDR, fixed + attrs), {7: "wlan0"})
+
+    assert address is not None
+    assert address.flags == IFA_F_TENTATIVE | 0x100
