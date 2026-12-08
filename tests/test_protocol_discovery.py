@@ -60,6 +60,10 @@ def test_mdns_parser_extracts_a_and_aaaa_records():
     result = parse_mdns_response(packet)
 
     assert result.addresses == ("192.0.2.50", "fe80::50")
+    assert result.address_hostnames == (
+        ("192.0.2.50", "host.local"),
+        ("fe80::50", "host.local"),
+    )
 
 
 def test_mdns_parser_extracts_dns_sd_service_type_ptr():
@@ -205,9 +209,14 @@ def test_ipv6_mdns_uses_multicast_scope_and_rejects_other_interfaces(
     ptr_record = (
         b"\xc0\x0c" + struct.pack("!HHIH", 12, 1, 120, len(target)) + target
     )
+    address_name = _dns_name("printer.local")
+    address_record = (
+        address_name + struct.pack("!HHIH", 28, 1, 120, 16)
+        + ipaddress.IPv6Address("fe80::20").packed
+    )
     packet = (
-        struct.pack("!HHHHHH", 0, 0x8400, 1, 1, 0, 0)
-        + question + ptr_record
+        struct.pack("!HHHHHH", 0, 0x8400, 1, 2, 0, 0)
+        + question + ptr_record + address_record
     )
 
     class FakeSocket:
@@ -244,15 +253,20 @@ def test_ipv6_mdns_uses_multicast_scope_and_rejects_other_interfaces(
         time.sleep(wait)
         return [], [], []
 
+    discovered_hostnames = []
     result = discover_mdns_ipv6(
         "fe80::10",
         7,
         timeout=0.02,
+        hostname_callback=discovered_hostnames.extend,
         socket_factory=lambda *_args: fake,
         select_fn=fake_select,
     )
 
     assert result == expected
+    assert discovered_hostnames == (
+        [("fe80::20", "printer.local")] if ingress_index == 7 else []
+    )
     assert fake.bound == ("fe80::10", 0, 0, 7)
     assert fake.sent[0][1] == ("ff02::fb", 5353, 0, 7)
     assert (socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 1) in fake.options

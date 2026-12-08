@@ -51,6 +51,7 @@ class ProbeSummary:
     attempted: int
     cancelled: bool = False
     warnings: tuple[str, ...] = ()
+    hostnames: tuple[tuple[str, str], ...] = ()
 
 
 class ProbeUnavailable(OSError):
@@ -511,6 +512,7 @@ class IPv4DiscoveryWorker:
 
                 warnings: list[str] = []
                 addresses: set[str] = set()
+                hostnames: dict[str, str] = {}
                 attempted = 0
 
                 if plan is not None and not plan.enabled:
@@ -527,6 +529,7 @@ class IPv4DiscoveryWorker:
                             local_ip, prefix_length, stop_event=cancel
                         )
                         addresses.update(services.addresses)
+                        hostnames.update(services.hostnames)
                         warnings.extend(services.warnings)
                     except (OSError, ValueError) as exc:
                         warnings.append(f"Local service discovery unavailable: {exc}")
@@ -538,6 +541,7 @@ class IPv4DiscoveryWorker:
                             ipv6_local_ip, interface_index, stop_event=cancel
                         )
                         addresses.update(ipv6_services.addresses)
+                        hostnames.update(ipv6_services.hostnames)
                         warnings.extend(ipv6_services.warnings)
                     except (OSError, ValueError) as exc:
                         warnings.append(f"IPv6 service discovery unavailable: {exc}")
@@ -550,7 +554,7 @@ class IPv4DiscoveryWorker:
                     except (OSError, ValueError) as exc:
                         warnings.append(f"ICMPv6 discovery unavailable: {exc}")
 
-                if addresses or warnings:
+                if addresses or warnings or hostnames:
                     with self._lock:
                         current = self._context
                     if current == context and not cancel.is_set() and not self._stop.is_set():
@@ -566,6 +570,7 @@ class IPv4DiscoveryWorker:
                                 )),
                                 attempted=0,
                                 warnings=tuple(dict.fromkeys(warnings)),
+                                hostnames=tuple(sorted(hostnames.items())),
                             ),
                             None,
                         )
@@ -597,6 +602,7 @@ class IPv4DiscoveryWorker:
                                     )),
                                     attempted=attempted,
                                     warnings=tuple(dict.fromkeys(warnings)),
+                                    hostnames=tuple(sorted(hostnames.items())),
                                 ),
                                 None,
                             )

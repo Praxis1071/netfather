@@ -49,12 +49,14 @@ class MdnsRecords:
     service_types: tuple[str, ...] = ()
     service_instances: tuple[str, ...] = ()
     hostnames: tuple[str, ...] = ()
+    address_hostnames: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
 class ServiceDiscoverySummary:
     addresses: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
+    hostnames: tuple[tuple[str, str], ...] = ()
 
 
 def _encode_dns_name(name: str) -> bytes:
@@ -145,6 +147,7 @@ def parse_mdns_response(packet: bytes) -> MdnsRecords:
     service_types: set[str] = set()
     service_instances: set[str] = set()
     hostnames: set[str] = set()
+    address_hostnames: dict[str, str] = {}
 
     for _ in range(record_count):
         owner, offset = decode_dns_name(packet, offset)
@@ -159,9 +162,15 @@ def parse_mdns_response(packet: bytes) -> MdnsRecords:
             raise ValueError("truncated DNS resource data")
 
         if record_type == 1 and data_length == 4:
-            addresses.add(str(ipaddress.IPv4Address(packet[data_offset:data_end])))
+            address = str(ipaddress.IPv4Address(packet[data_offset:data_end]))
+            addresses.add(address)
+            if owner.endswith(".local") and len(owner) <= 253:
+                address_hostnames[address] = owner
         elif record_type == 28 and data_length == 16:
-            addresses.add(str(ipaddress.IPv6Address(packet[data_offset:data_end])))
+            address = str(ipaddress.IPv6Address(packet[data_offset:data_end]))
+            addresses.add(address)
+            if owner.endswith(".local") and len(owner) <= 253:
+                address_hostnames[address] = owner
         elif record_type == 12:
             target, _ = decode_dns_name(packet, data_offset)
             if owner == MDNS_META_SERVICE:
@@ -186,6 +195,7 @@ def parse_mdns_response(packet: bytes) -> MdnsRecords:
         service_types=tuple(sorted(service_types)),
         service_instances=tuple(sorted(service_instances)),
         hostnames=tuple(sorted(hostnames)),
+        address_hostnames=tuple(sorted(address_hostnames.items())),
     )
 
 
@@ -195,6 +205,7 @@ def discover_mdns_ipv4(
     *,
     timeout: float = 1.5,
     stop_event: threading.Event | None = None,
+    hostname_callback: Callable[[tuple[tuple[str, str], ...]], None] | None = None,
     socket_factory: Callable = socket.socket,
     select_fn: Callable = select.select,
     monotonic: Callable[[], float] = time.monotonic,
@@ -247,6 +258,9 @@ def discover_mdns_ipv4(
                 records = parse_mdns_response(packet)
             except (ValueError, ipaddress.AddressValueError):
                 continue
+
+            if hostname_callback is not None and records.address_hostnames:
+                hostname_callback(records.address_hostnames)
 
             for address in records.addresses:
                 parsed = ipaddress.ip_address(address)
@@ -314,6 +328,7 @@ def discover_mdns_ipv6(
     *,
     timeout: float = 1.5,
     stop_event: threading.Event | None = None,
+    hostname_callback: Callable[[tuple[tuple[str, str], ...]], None] | None = None,
     socket_factory: Callable = socket.socket,
     select_fn: Callable = select.select,
     monotonic: Callable[[], float] = time.monotonic,
@@ -377,6 +392,9 @@ def discover_mdns_ipv6(
                 records = parse_mdns_response(packet)
             except ValueError:
                 continue
+
+            if hostname_callback is not None and records.address_hostnames:
+                hostname_callback(records.address_hostnames)
 
             for address in records.addresses:
                 parsed = ipaddress.ip_address(address)
@@ -443,11 +461,23 @@ def discover_ipv6_services(
     )
     found: set[str] = set()
     warnings: list[str] = []
+    hostnames: dict[str, str] = {}
+
+    def capture_hostnames(records: tuple[tuple[str, str], ...]) -> None:
+        for address, hostname in records:
+            hostnames.setdefault(address, hostname)
+
     for label, discover in runners:
         if cancelled.is_set():
             break
         try:
-            found.update(discover(local_ipv6, interface_index, stop_event=cancelled))
+            if discover is discover_mdns_ipv6:
+                found.update(discover(
+                    local_ipv6, interface_index, stop_event=cancelled,
+                    hostname_callback=capture_hostnames,
+                ))
+            else:
+                found.update(discover(local_ipv6, interface_index, stop_event=cancelled))
         except (OSError, ValueError) as exc:
             warnings.append(f"IPv6 {label} discovery unavailable: {exc}")
     sort_ip = lambda value: (
@@ -457,6 +487,7 @@ def discover_ipv6_services(
     return ServiceDiscoverySummary(
         addresses=tuple(sorted(found, key=sort_ip)),
         warnings=tuple(warnings),
+        hostnames=tuple(sorted(hostnames.items())),
     )
 
 def build_ssdp_search(multicast: str = SSDP_MULTICAST) -> bytes:
@@ -744,6 +775,12 @@ def discover_ipv4_services(
     cancelled = stop_event or threading.Event()
     found: set[str] = set()
     warnings: list[str] = []
+    hostnames: dict[str, str] = {}
+
+    def capture_hostnames(records: tuple[tuple[str, str], ...]) -> None:
+        for address, hostname in records:
+            hostnames.setdefault(address, hostname)
+
     for label, discover in (
         ("mDNS", mdns_discover),
         ("SSDP", ssdp_discover),
@@ -752,7 +789,13 @@ def discover_ipv4_services(
         if cancelled.is_set():
             break
         try:
-            found.update(discover(local_ip, prefix_length, stop_event=cancelled))
+            if discover is discover_mdns_ipv4:
+                found.update(discover(
+                    local_ip, prefix_length, stop_event=cancelled,
+                    hostname_callback=capture_hostnames,
+                ))
+            else:
+                found.update(discover(local_ip, prefix_length, stop_event=cancelled))
         except (OSError, ValueError) as exc:
             warnings.append(f"{label} discovery unavailable: {exc}")
     sort_ip = lambda value: (
@@ -762,6 +805,7 @@ def discover_ipv4_services(
     return ServiceDiscoverySummary(
         addresses=tuple(sorted(found, key=sort_ip)),
         warnings=tuple(warnings),
+        hostnames=tuple(sorted(hostnames.items())),
     )
 
 

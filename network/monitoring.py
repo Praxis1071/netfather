@@ -50,6 +50,7 @@ class MonitoredDevice:
     state: str
     status: str
     last_seen: datetime | None
+    hostname: str | None = None
 
     @property
     def ip(self) -> str | None:
@@ -60,6 +61,8 @@ class MonitoredDevice:
 
     @property
     def label(self) -> str:
+        if self.hostname:
+            return self.hostname.removesuffix(".local")
         if self.ip:
             suffix = self.ip.rsplit(".", 1)[-1] if "." in self.ip else self.ip.split(":")[-1]
             return tr("Device {v0}", v0=suffix)
@@ -101,6 +104,7 @@ class _DeviceRecord:
     status: str = "unknown"
     last_seen_monotonic: float | None = None
     last_seen: datetime | None = None
+    hostname: str | None = None
 
 
 _NETWORK_CHANGE_TYPES = {
@@ -596,6 +600,31 @@ class MonitoringController:
         record.last_seen = datetime.now(timezone.utc)
         record.status = "online"
 
+    def _apply_hostname_result(self, address: str, hostname: str) -> None:
+        if self._active_interface_index is None:
+            return
+        try:
+            normalized_address = str(ipaddress.ip_address(address))
+        except ValueError:
+            return
+        normalized_hostname = hostname.strip().rstrip(".").lower()
+        if (
+            not normalized_hostname
+            or len(normalized_hostname) > 253
+            or any(ord(char) < 32 or ord(char) == 127 for char in normalized_hostname)
+        ):
+            return
+        matches = [
+            record for record in self._records.values()
+            if record.interface_index == self._active_interface_index
+            and normalized_address in record.addresses
+        ]
+        if len(matches) != 1:
+            return
+        record = matches[0]
+        if record.hostname is None or record.hostname == normalized_hostname:
+            record.hostname = normalized_hostname
+
     def _drain_discovery_results(self) -> None:
         changed = False
         while True:
@@ -616,6 +645,8 @@ class MonitoringController:
                 now = time.monotonic()
                 for address in summary.responsive:
                     self._apply_probe_result(address, now)
+                for address, hostname in summary.hostnames:
+                    self._apply_hostname_result(address, hostname)
                 self._age_records(now)
                 changed = True
         if changed:
@@ -639,6 +670,7 @@ class MonitoringController:
                     state=record.state,
                     status=record.status,
                     last_seen=record.last_seen,
+                    hostname=record.hostname,
                 )
                 for record in self._records.values()
             ),

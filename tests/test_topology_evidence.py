@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+
 from network.interface import NetworkStatus
 from network.monitoring import MonitoredDevice, MonitoringSnapshot
 from network.topology import build_topology

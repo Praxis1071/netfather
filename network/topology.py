@@ -59,6 +59,7 @@ def build_topology(snapshot: MonitoringSnapshot) -> NetworkTopology:
             key=f"device:{device.key}",
             label=device.label,
             kind="device",
+            hostname=device.hostname,
             ip=device.ip,
             online=device.status == "online",
             detail=device.state,
