@@ -252,6 +252,136 @@ def probe_ipv4_targets(
     )
 
 
+def build_ipv6_echo_request(sequence: int) -> bytes:
+    """Build an ICMPv6 Echo Request header for a Linux ping datagram socket."""
+    if not 0 <= sequence <= 0xFFFF:
+        raise ValueError("ICMPv6 sequence must fit in 16 bits")
+    return struct.pack("!BBHHH", 128, 0, 0, 0, sequence)
+
+
+def parse_ipv6_echo_reply(
+    packet: bytes,
+    source_ip: str,
+    ancillary: Iterable[tuple[int, int, bytes]],
+    sequence: int,
+    interface_index: int,
+    *,
+    local_ip: str | None = None,
+) -> str | None:
+    """Accept only a matching Echo Reply received on the selected interface."""
+    if len(packet) < 8:
+        return None
+    message_type, code, _checksum, _identifier, received_sequence = struct.unpack(
+        "!BBHHH", packet[:8]
+    )
+    if message_type != 129 or code != 0 or received_sequence != sequence:
+        return None
+    try:
+        source = ipaddress.IPv6Address(source_ip.split("%", 1)[0])
+        local = ipaddress.IPv6Address(local_ip) if local_ip else None
+    except ipaddress.AddressValueError:
+        return None
+    if source.is_unspecified or source.is_multicast or source.is_loopback:
+        return None
+    if local is not None and source == local:
+        return None
+
+    packet_info_type = getattr(socket, "IPV6_PKTINFO", None)
+    received_interface = None
+    for level, kind, data in ancillary:
+        if (
+            level == socket.IPPROTO_IPV6
+            and packet_info_type is not None
+            and kind == packet_info_type
+            and len(data) >= 20
+        ):
+            _destination, received_interface = struct.unpack("=16sI", data[:20])
+            break
+    if received_interface != interface_index:
+        return None
+    return str(source)
+
+
+def probe_ipv6_all_nodes(
+    local_ipv6: str,
+    interface_index: int,
+    *,
+    timeout: float = 1.0,
+    stop_event: threading.Event | None = None,
+    socket_factory: Callable = socket.socket,
+    select_fn: Callable = select.select,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> tuple[str, ...]:
+    """Best-effort ICMPv6 Echo to ff02::1; never enumerate an IPv6 prefix."""
+    if timeout <= 0 or interface_index < 1:
+        raise ValueError("IPv6 probe limits and interface index must be positive")
+    local = ipaddress.IPv6Address(local_ipv6.split("%", 1)[0])
+    if not local.is_link_local:
+        raise ValueError("IPv6 all-nodes discovery requires a link-local source address")
+    if not hasattr(socket, "IPV6_RECVPKTINFO") or not hasattr(socket, "IPV6_PKTINFO"):
+        raise ProbeUnavailable("IPv6 packet interface metadata is unavailable")
+
+    cancelled = stop_event or threading.Event()
+    probe_socket = None
+    found: set[str] = set()
+    try:
+        probe_socket = socket_factory(
+            socket.AF_INET6, socket.SOCK_DGRAM, socket.IPPROTO_ICMPV6
+        )
+        probe_socket.setblocking(False)
+        probe_socket.setsockopt(
+            socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_IF, interface_index
+        )
+        probe_socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 1)
+        probe_socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_RECVPKTINFO, 1)
+        probe_socket.bind((str(local), 0, 0, interface_index))
+
+        sequence = int(monotonic() * 1000) & 0xFFFF
+        probe_socket.sendto(
+            build_ipv6_echo_request(sequence),
+            ("ff02::1", 0, 0, interface_index),
+        )
+        deadline = monotonic() + timeout
+        packets = 0
+        while not cancelled.is_set() and monotonic() < deadline and packets < 128:
+            remaining = deadline - monotonic()
+            readable, _writable, _errors = select_fn(
+                [probe_socket], [], [], min(0.05, max(0.0, remaining))
+            )
+            if not readable:
+                continue
+            try:
+                packet, ancillary, flags, sender = probe_socket.recvmsg(
+                    2048, socket.CMSG_SPACE(20)
+                )
+            except BlockingIOError:
+                continue
+            packets += 1
+            if flags & getattr(socket, "MSG_TRUNC", 0):
+                continue
+            address = parse_ipv6_echo_reply(
+                packet,
+                sender[0],
+                ancillary,
+                sequence,
+                interface_index,
+                local_ip=str(local),
+            )
+            if address:
+                found.add(address)
+
+        return tuple(sorted(
+            found, key=lambda value: int(ipaddress.IPv6Address(value))
+        ))
+    except OSError as exc:
+        raise ProbeUnavailable(
+            "Unprivileged ICMPv6 ping socket is unavailable on this interface"
+        ) from exc
+    finally:
+        if probe_socket is not None:
+            probe_socket.close()
+
+
 class IPv4DiscoveryWorker:
     """Own a cancellable periodic scan thread, isolated from the GTK/event loop.
 

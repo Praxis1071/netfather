@@ -239,3 +239,103 @@ def test_discovery_worker_stop_wakeup_is_race_safe_without_network_context():
         worker.stop()
         assert not worker.running
         assert worker._context is None
+
+
+def test_ipv6_echo_request_and_reply_correlation():
+    import socket
+    import struct
+    from network.discovery import build_ipv6_echo_request, parse_ipv6_echo_reply
+
+    request = build_ipv6_echo_request(1234)
+    assert struct.unpack("!BBHHH", request) == (128, 0, 0, 0, 1234)
+    reply = struct.pack("!BBHHH", 129, 0, 0, 99, 1234)
+    packet_info = struct.pack("=16sI", b"\0" * 16, 7)
+    ancillary = [(socket.IPPROTO_IPV6, socket.IPV6_PKTINFO, packet_info)]
+
+    assert parse_ipv6_echo_reply(
+        reply, "fe80::20", ancillary, 1234, 7, local_ip="fe80::10"
+    ) == "fe80::20"
+    assert parse_ipv6_echo_reply(
+        reply, "fe80::20", ancillary, 1235, 7
+    ) is None
+    assert parse_ipv6_echo_reply(
+        reply, "fe80::20", ancillary, 1234, 8
+    ) is None
+    assert parse_ipv6_echo_reply(
+        struct.pack("!BBHHH", 128, 0, 0, 99, 1234),
+        "fe80::20", ancillary, 1234, 7,
+    ) is None
+
+
+def test_ipv6_all_nodes_probe_uses_link_local_multicast_and_selected_interface():
+    import socket
+    import struct
+    import time
+    from network.discovery import ProbeSummary, probe_ipv6_all_nodes
+
+    class FakeSocket:
+        def __init__(self):
+            self.options = []
+            self.replies = []
+            self.destination = None
+            self.closed = False
+
+        def setblocking(self, enabled):
+            assert enabled is False
+
+        def setsockopt(self, level, option, value):
+            self.options.append((level, option, value))
+
+        def bind(self, address):
+            self.bound = address
+
+        def sendto(self, packet, destination):
+            _kind, _code, _checksum, _identifier, sequence = struct.unpack(
+                "!BBHHH", packet
+            )
+            self.destination = destination
+            reply = struct.pack("!BBHHH", 129, 0, 0, 88, sequence)
+            packet_info = struct.pack("=16sI", b"\0" * 16, 7)
+            ancillary = [(socket.IPPROTO_IPV6, socket.IPV6_PKTINFO, packet_info)]
+            self.replies.append((reply, ancillary, 0, ("fe80::20", 0, 0, 7)))
+
+        def recvmsg(self, _size, _ancillary_size):
+            if not self.replies:
+                raise BlockingIOError
+            return self.replies.pop(0)
+
+        def close(self):
+            self.closed = True
+
+    fake = FakeSocket()
+
+    def fake_select(readers, _writers, _errors, wait):
+        if fake.replies:
+            return readers, [], []
+        time.sleep(wait)
+        return [], [], []
+
+    result = probe_ipv6_all_nodes(
+        "fe80::10",
+        7,
+        timeout=0.02,
+        socket_factory=lambda *_args: fake,
+        select_fn=fake_select,
+    )
+
+    assert result == ("fe80::20",)
+    assert fake.destination == ("ff02::1", 0, 0, 7)
+    assert (socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 1) in fake.options
+    assert fake.closed
+
+
+def test_ipv6_all_nodes_probe_rejects_non_link_local_source_before_socket_creation():
+    from network.discovery import probe_ipv6_all_nodes
+
+    def forbidden_socket(*_args):
+        raise AssertionError("socket must not be opened")
+
+    with pytest.raises(ValueError):
+        probe_ipv6_all_nodes(
+            "2001:db8::10", 7, socket_factory=forbidden_socket
+        )
