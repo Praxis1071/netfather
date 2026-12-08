@@ -35,6 +35,9 @@ AF_INET = socket.AF_INET
 AF_INET6 = socket.AF_INET6
 RTN_UNICAST = 1
 RT_TABLE_MAIN = 254
+IFA_F_DADFAILED = 0x08
+IFA_F_DEPRECATED = 0x20
+IFA_F_TENTATIVE = 0x40
 NUD_INCOMPLETE = 0x01
 NUD_REACHABLE = 0x02
 NUD_STALE = 0x04
@@ -95,6 +98,7 @@ class AddressInfo:
     address: str
     prefix_length: int
     scope: int
+    flags: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -253,7 +257,7 @@ def parse_address(
         return None
     if len(message.payload) < _IFADDRMSG.size:
         raise NetlinkDecodeError("Truncated ifaddrmsg")
-    family, prefix, _flags, scope, index = _IFADDRMSG.unpack_from(message.payload)
+    family, prefix, legacy_flags, scope, index = _IFADDRMSG.unpack_from(message.payload)
     if family not in {AF_INET, AF_INET6}:
         return None
     attrs = _attributes(message.payload[_IFADDRMSG.size:])
@@ -261,7 +265,10 @@ def parse_address(
     address = _decode_ip(family, raw)
     if address is None:
         return None
-    return AddressInfo(family, index, _interface_name(index, names or {}), address, prefix, scope)
+    flags = _decode_u32(attrs.get(IFA_FLAGS), legacy_flags)
+    return AddressInfo(
+        family, index, _interface_name(index, names or {}), address, prefix, scope, flags
+    )
 
 
 def parse_route(
