@@ -52,7 +52,7 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - [x] CI'ın bütün Python, GTK ve Flatpak işlerini başarılı hale getir.
 - [x] MonitoringController start/stop/restart ve hata toparlama davranışlarını doğrula.
 - [x] Event socket kopması, queue overrun, eksik/başarısız dump ve yeniden senkronizasyon senaryolarını test et.
-- [ ] Pencere kapatma ve izlemeyi durdurma sırasında thread, socket, GLib kaynağı ve callback temizliğini doğrula.
+- [x] Pencere kapatma ve izlemeyi durdurma sırasında thread, socket, GLib kaynağı ve callback temizliğini doğrula.
 - [ ] Testlerin birbirinden bağımsız ve tekrarlanabilir olmasını sağla.
 
 **Tamamlanma ölçütü:** CI tamamen yeşil; lifecycle ve hata senaryoları regresyon testleriyle kapsanmış.
@@ -169,13 +169,13 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: a5ccb8f893ddafa5d18c9f8941f1c4e8729b71de.
+- Güncel main commit: 9045627de6ac73a15b467e5e29d7dc9f6af6fa50.
 - GTK entegrasyon testindeki D-Bus application ID çakışması giderildi.
 - Python 3.12, 3.13 ve 3.14 testleri başarılı.
 - Sistem Python entry-point kontrolü başarılı.
 - GTK4 canlı harita ve izleme lifecycle entegrasyon testi başarılı.
 - GNOME 51 Flatpak build, kurulum ve sandbox smoke testleri başarılı.
-- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48018858354
+- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48019257074
 
 **Sıradaki öncelik:** Aşama 1 kapsamında MonitoringController ve rtnetlink event socket lifecycle/hata toparlama davranışlarının kaynak kod ve testlerle derin incelenmesi.
 
@@ -272,3 +272,15 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48018858354 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
 - Python 3.12 test özeti: 86 passed, 4 skipped.
 - Sınır: Uygulama shutdown cleanup yolu test edildi; gerçek masaüstünde pencerenin kapatılmasından sonra uzun süreli gerçek host socket/thread temizliği ayrıca doğrulanacak.
+
+
+### Yedinci geliştirme kaydı — pencere kapanırken aktif GTK kaynaklarının temizliği
+
+- Kod incelemesi: TopologyPage.cleanup(), sayfaya ait animasyon timeout'unu kaldırmalı, controller snapshot aboneliğini çözmeli ve tema/GTK sinyallerini ayırmalıdır. NetFatherWindow close-request yolu bu temizliği çağırır; uygulama shutdown yolu ise MonitoringController'ı durdurur.
+- Eklenen entegrasyon doğrulaması: Test, sayfa aktifken GLib animasyon kaynağı ve controller aboneliği bulunduğunu doğrular; pencere cleanup/close yolunu çalıştırdıktan sonra sayfanın cleaned olduğunu, timeout kaynağının kaldırıldığını ve controller aboneliğinin çözüldüğünü kontrol eder. Ardından controller stop edilir.
+- Bu test, önceki uygulama shutdown testiyle birlikte pencere/page cleanup ve uygulama kaynak temizliği zincirini kapsar.
+- Değişen dosya: tests/integration/test_gtk_live_monitor.py
+- Commit: 9045627de6ac73a15b467e5e29d7dc9f6af6fa50.
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48019257074 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
+- Python 3.12 test özeti: 86 passed, 4 skipped.
+- Sıradaki Aşama 1 işi: testlerin birbirinden bağımsız ve tekrarlanabilir olduğunu doğrulamak; ardından gerçek host testlerine geçmek.
