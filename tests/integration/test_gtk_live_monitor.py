@@ -6,6 +6,18 @@ import time
 
 import pytest
 
+from core.i18n import get_language, set_language
+
+
+@pytest.fixture(autouse=True)
+def restore_language():
+    previous = get_language()
+    try:
+        yield
+    finally:
+        set_language(previous)
+
+
 pytestmark = pytest.mark.skipif(
     os.environ.get("NETFATHER_GTK_TESTS") != "1",
     reason="GTK graphical session required",
@@ -31,7 +43,6 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
     gi.require_version("Gtk", "4.0")
     gi.require_version("Adw", "1")
     from gi.repository import Adw, Gio, GLib, Gtk
-    from core.i18n import set_language
     from gui.state import ApplicationState
     from gui.theme import ThemeController
     from gui.window import NetFatherWindow
@@ -58,6 +69,8 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
     Adw.init()
     settings = Gtk.Settings.get_default()
     animations_before = settings.get_property("gtk-enable-animations")
+    style_manager = Adw.StyleManager.get_default()
+    color_scheme_before = style_manager.get_color_scheme()
     set_language(language)
     # Every case needs a unique, valid D-Bus application ID. Components must
     # not start with digits, so prefix the width with "w".
@@ -135,6 +148,7 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
         assert not controller.started
         window.destroy()
         theme_controller.cleanup()
+        style_manager.set_color_scheme(color_scheme_before)
         settings.set_property("gtk-enable-animations", animations_before)
         pump(GLib, 0.2)
 
