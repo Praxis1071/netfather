@@ -44,3 +44,27 @@ def test_topology_uses_only_gateway_and_observed_neighbor_snapshot():
     assert unknown.status == "unknown"
     assert len(topology.edges) == 2
     assert all(edge.evidence == "kernel-neighbor-table" for edge in topology.edges)
+
+
+
+def test_topology_exposes_discovered_hostname():
+    device = MonitoredDevice(
+        key="3:192.168.1.20",
+        addresses=("192.168.1.20",),
+        mac=None,
+        interface="wlan0",
+        state="ICMP_ECHO_REPLY",
+        status="online",
+        last_seen=None,
+        hostname="printer.local",
+    )
+    snapshot = MonitoringSnapshot(
+        captured_at=datetime.now(timezone.utc),
+        network=NetworkStatus(interface="wlan0", gateway="192.168.1.1"),
+        devices=(device,),
+    )
+
+    node = build_topology(snapshot).nodes[1]
+
+    assert node.hostname == "printer.local"
+    assert node.label == "printer"

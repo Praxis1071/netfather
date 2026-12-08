@@ -282,6 +282,25 @@ def test_ipv6_mdns_uses_multicast_scope_and_rejects_other_interfaces(
     ],
 )
 @pytest.mark.parametrize(("ingress_index", "expected"), [(7, True), (8, False)])
+
+def test_ipv6_service_summary_carries_hostname_metadata(monkeypatch):
+    from network import protocol_discovery
+
+    def fake_mdns(local, index, *, stop_event, hostname_callback):
+        hostname_callback((("fe80::20", "printer.local"),))
+        return ("fe80::20",)
+
+    monkeypatch.setattr(protocol_discovery, "discover_mdns_ipv6", fake_mdns)
+    result = protocol_discovery.discover_ipv6_services(
+        "fe80::10",
+        7,
+        ssdp_discover=lambda *_args, **_kwargs: (),
+        ws_discover=lambda *_args, **_kwargs: (),
+    )
+
+    assert result.addresses == ("fe80::20",)
+    assert result.hostnames == (("fe80::20", "printer.local"),)
+
 def test_ipv6_multicast_discovery_is_scoped_to_selected_interface(
     discovery, port, destination, ingress_index, expected, monkeypatch
 ):
