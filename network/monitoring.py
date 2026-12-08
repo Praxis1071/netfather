@@ -132,8 +132,9 @@ class MonitoringController:
         self._listeners_lock = threading.RLock()
         self._lifecycle_lock = threading.Lock()
         self._records: dict[str, _DeviceRecord] = {}
-        self._context: tuple[str | None, str | None, str | None] | None = None
+        self._context: tuple[str | None, int | None, str | None, str | None] | None = None
         self._active_interface: str | None = None
+        self._active_interface_index: int | None = None
         self._interface_names: dict[int, str] = {}
         self._snapshot: MonitoringSnapshot | None = None
         self._stop = threading.Event()
@@ -187,6 +188,7 @@ class MonitoringController:
             self._records.clear()
             self._context = None
             self._active_interface = None
+            self._active_interface_index = None
             self._interface_names.clear()
             self._snapshot = None
             self._warnings = ()
@@ -365,7 +367,9 @@ class MonitoringController:
             else:
                 record.status = "unknown"
 
-    def _context_for(self, network: NetworkStatus) -> tuple[str | None, str | None, str | None]:
+    def _context_for(
+        self, network: NetworkStatus, interface_index: int | None = None
+    ) -> tuple[str | None, int | None, str | None, str | None]:
         subnet = None
         if network.local_ip and network.prefix_length is not None:
             try:
@@ -374,7 +378,7 @@ class MonitoringController:
                 ).network)
             except ValueError:
                 subnet = network.local_ip
-        return (network.interface, subnet, network.gateway)
+        return (network.interface, interface_index, subnet, network.gateway)
 
     def _reconcile(self) -> None:
         previous = self.snapshot
@@ -393,13 +397,20 @@ class MonitoringController:
                 event_monitoring=self._event_socket is not None,
             ))
             return
-        context = self._context_for(network)
+        active_interface_index = next((
+            address.interface_index
+            for address in kernel_snapshot.addresses
+            if address.address == network.local_ip
+            and (network.interface is None or address.interface == network.interface)
+        ), None)
+        context = self._context_for(network, active_interface_index)
         if self._context is not None and context != self._context:
             # Do not carry device presence from a previous local network into
             # the new one. The first snapshot establishes the initial context.
             self._records.clear()
         self._context = context
         self._active_interface = network.interface
+        self._active_interface_index = active_interface_index
         self._interface_names = {
             link.interface_index: link.name
             for link in kernel_snapshot.links
@@ -409,8 +420,8 @@ class MonitoringController:
         for neighbor in kernel_snapshot.neighbors:
             if (
                 not neighbor.deleted
-                and self._active_interface is not None
-                and neighbor.interface == self._active_interface
+                and self._active_interface_index is not None
+                and neighbor.interface_index == self._active_interface_index
             ):
                 self._apply_neighbor(neighbor, now)
         self._age_records(now)
@@ -448,8 +459,8 @@ class MonitoringController:
             neighbor = parse_neighbor(message, self._interface_names)
             if neighbor is not None:
                 if (
-                    self._active_interface is None
-                    or neighbor.interface != self._active_interface
+                    self._active_interface_index is None
+                    or neighbor.interface_index != self._active_interface_index
                 ):
                     return
                 self._apply_neighbor(neighbor, time.monotonic())
