@@ -472,17 +472,27 @@ class MonitoringController:
             self._refresh.set()
 
     def _run(self) -> None:
-        event_socket = self.event_socket_factory()
+        event_socket = None
         try:
             try:
+                # Socket construction itself may fail (for example, when the
+                # kernel cannot allocate another descriptor). Keep it inside
+                # the fallback boundary so periodic snapshots still work.
+                event_socket = self.event_socket_factory()
                 event_socket.open()
                 self._event_socket = event_socket
                 self._warnings = ()
             except OSError as exc:
+                if event_socket is not None:
+                    try:
+                        event_socket.close()
+                    except OSError:
+                        pass
+                event_socket = None
+                self._event_socket = None
                 self._warnings = (
                     f"Kernel event subscription unavailable; periodic snapshots remain active: {exc}",
                 )
-                event_socket = None
 
             self._reconcile()
             next_reconcile = time.monotonic() + self.interval_seconds
