@@ -57,10 +57,14 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
 
     Adw.init()
     settings = Gtk.Settings.get_default()
-    animations_before = settings.get_property('gtk-enable-animations')
+    animations_before = settings.get_property("gtk-enable-animations")
     set_language(language)
+    # GApplication exports its application object at a D-Bus path derived
+    # from this ID. Each parameterized case therefore needs its own ID.
     app = Adw.Application(
-        application_id=f"org.praxis1071.NetFather.FlowTest.{language}",
+        application_id=(
+            f"org.praxis1071.NetFather.FlowTest.{language}.{theme}.{width}"
+        ),
         flags=Gio.ApplicationFlags.NON_UNIQUE,
     )
     app.register(None)
@@ -120,5 +124,5 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
         window.cleanup()
         window.destroy()
         theme_controller.cleanup()
-        settings.set_property('gtk-enable-animations', animations_before)
+        settings.set_property("gtk-enable-animations", animations_before)
         pump(GLib, 0.2)
