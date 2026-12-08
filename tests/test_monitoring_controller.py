@@ -735,12 +735,21 @@ def test_controller_ignores_lladdr_missing_update_with_ambiguous_identity():
 
 
 
-def test_address_change_events_request_network_reconciliation():
-    from network.rtnetlink import NetlinkMessage, RTM_NEWADDR, RTM_DELADDR
+def test_link_address_and_route_events_request_network_reconciliation():
+    from network.rtnetlink import (
+        NetlinkMessage,
+        RTM_NEWLINK, RTM_DELLINK,
+        RTM_NEWADDR, RTM_DELADDR,
+        RTM_NEWROUTE, RTM_DELROUTE,
+    )
 
     controller = MonitoringController()
 
-    for message_type in (RTM_NEWADDR, RTM_DELADDR):
+    for message_type in (
+        RTM_NEWLINK, RTM_DELLINK,
+        RTM_NEWADDR, RTM_DELADDR,
+        RTM_NEWROUTE, RTM_DELROUTE,
+    ):
         controller._refresh.clear()
         controller._handle_event(
             NetlinkMessage(16, message_type, 0, 0, 0, b"")
