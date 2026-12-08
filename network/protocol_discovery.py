@@ -421,7 +421,9 @@ def parse_ws_discovery_response(
         return None
 
     root_namespace = root.tag[1:].split("}", 1)[0] if root.tag.startswith("{") else ""
-    if root.tag.rsplit("}", 1)[-1] != "Envelope" or root_namespace != SOAP_NAMESPACE:
+    if root.tag.rsplit("}", 1)[-1] != "Envelope" or root_namespace not in {
+        SOAP_NAMESPACE, "http://schemas.xmlsoap.org/soap/envelope/"
+    }:
         return None
 
     related = False
@@ -509,6 +511,7 @@ def discover_ipv4_services(
     stop_event: threading.Event | None = None,
     mdns_discover: Callable = discover_mdns_ipv4,
     ssdp_discover: Callable = discover_ssdp,
+    ws_discover: Callable = discover_ws_discovery,
 ) -> ServiceDiscoverySummary:
     """Run mDNS/DNS-SD and SSDP independently; one failure must not mask the other."""
     cancelled = stop_event or threading.Event()
@@ -517,7 +520,7 @@ def discover_ipv4_services(
     for label, discover in (
         ("mDNS", mdns_discover),
         ("SSDP", ssdp_discover),
-        ("WS-Discovery", discover_ws_discovery),
+        ("WS-Discovery", ws_discover),
     ):
         if cancelled.is_set():
             break

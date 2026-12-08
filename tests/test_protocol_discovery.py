@@ -120,6 +120,7 @@ def test_mdns_and_ssdp_discovery_are_isolated_when_one_protocol_fails():
         24,
         mdns_discover=mdns,
         ssdp_discover=ssdp,
+        ws_discover=lambda *_local, **_kwargs: (),
     )
 
     assert result == ServiceDiscoverySummary(
