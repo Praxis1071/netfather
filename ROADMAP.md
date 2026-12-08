@@ -180,7 +180,7 @@ Mevcut pasif keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. 
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: ae6e8687495006aaa58882312cb631a5aaa008f2.
+- Keşif kodunun doğrulanan commit'i: ae6e8687495006aaa58882312cb631a5aaa008f2.
 - Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48040168909.
 - Python 3.12, 3.13 ve 3.14: her birinde 144 passed, 4 skipped.
 - Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox smoke testleri başarılı. README keşif kapsamı ve gerçek ağ sınırlamalarıyla güncellendi.
