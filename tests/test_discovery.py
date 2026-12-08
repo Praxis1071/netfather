@@ -11,11 +11,11 @@ def test_ipv4_plan_excludes_local_gateway_network_and_broadcast():
     assert plan.enabled
     assert str(plan.network) == "192.168.10.24/29"
     assert plan.targets == (
-        "192.168.10.2",
-        "192.168.10.3",
-        "192.168.10.4",
-        "192.168.10.5",
-        "192.168.10.6",
+        "192.168.10.26",
+        "192.168.10.27",
+        "192.168.10.28",
+        "192.168.10.29",
+        "192.168.10.30",
     )
 
 
