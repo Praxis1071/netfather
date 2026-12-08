@@ -53,7 +53,7 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - [x] MonitoringController start/stop/restart ve hata toparlama davranışlarını doğrula.
 - [x] Event socket kopması, queue overrun, eksik/başarısız dump ve yeniden senkronizasyon senaryolarını test et.
 - [x] Pencere kapatma ve izlemeyi durdurma sırasında thread, socket, GLib kaynağı ve callback temizliğini doğrula.
-- [ ] Testlerin birbirinden bağımsız ve tekrarlanabilir olmasını sağla.
+- [x] Testlerin birbirinden bağımsız ve tekrarlanabilir olmasını sağla.
 
 **Tamamlanma ölçütü:** CI tamamen yeşil; lifecycle ve hata senaryoları regresyon testleriyle kapsanmış.
 
@@ -169,15 +169,15 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: 9045627de6ac73a15b467e5e29d7dc9f6af6fa50.
+- Güncel main commit: d872fca0acfdf76ba31a7ebcb43fb16614f11bc4.
 - GTK entegrasyon testindeki D-Bus application ID çakışması giderildi.
 - Python 3.12, 3.13 ve 3.14 testleri başarılı.
 - Sistem Python entry-point kontrolü başarılı.
 - GTK4 canlı harita ve izleme lifecycle entegrasyon testi başarılı.
 - GNOME 51 Flatpak build, kurulum ve sandbox smoke testleri başarılı.
-- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48019257074
+- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48020125144
 
-**Sıradaki öncelik:** Aşama 1 kapsamında MonitoringController ve rtnetlink event socket lifecycle/hata toparlama davranışlarının kaynak kod ve testlerle derin incelenmesi.
+**Aşama 1 tamamlandı. Sıradaki öncelik:** Aşama 2'de gerçek CachyOS/Arch host üzerinde Ethernet/Wi-Fi, IPv4/IPv6, DHCP ve interface değişimi doğrulaması. Bu testler mock/CI ile tamamlanmış sayılmayacak.
 
 
 ### İlk geliştirme kaydı — GTK test kimliği
@@ -284,3 +284,19 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48019257074 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
 - Python 3.12 test özeti: 86 passed, 4 skipped.
 - Sıradaki Aşama 1 işi: testlerin birbirinden bağımsız ve tekrarlanabilir olduğunu doğrulamak; ardından gerçek host testlerine geçmek.
+
+
+### Sekizinci geliştirme kaydı — GTK entegrasyon testlerinde global durum izolasyonu
+
+- Kod incelemesi: GTK entegrasyon testleri set_language() ile process-global locale değerini, ThemeController.apply() ile Adw.StyleManager default color scheme değerini değiştiriyordu. Animasyon ayarı zaten geri yükleniyordu; locale ve color scheme ise test sonrasında önceki değerlerine dönmüyordu. Bu durum test sırasına bağımlılık yaratabilirdi.
+- Araştırma: Adw.StyleManager default instance uygulama genelindeki renk şemasını yönetir; get_color_scheme()/set_color_scheme() ile istenen şema okunup geri yüklenebilir. core.i18n.get_language() da mevcut dil durumunu verir.
+- Çözüm: GTK entegrasyon testlerine autouse fixture eklenerek önceki dil test sonunda geri yüklenir. Her tema senaryosunda önceki Adw color scheme saklanıp finally içinde geri yüklenir. Mevcut Gtk.Settings animasyon geri yüklemesi korunur.
+- Değişen dosya: tests/integration/test_gtk_live_monitor.py
+- Commit: d872fca0acfdf76ba31a7ebcb43fb16614f11bc4.
+- Resmî kaynaklar:
+  - https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/class.StyleManager.html
+  - https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/method.StyleManager.get_color_scheme.html
+  - https://gnome.pages.gitlab.gnome.org/libadwaita/doc/main/method.StyleManager.set_color_scheme.html
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48020125144 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
+- Python 3.12 test özeti: 86 passed, 4 skipped.
+- Sonuç: Aşama 1'in test izolasyonu ve CI tamamlanma ölçütleri karşılandı. Aşama 2 gerçek host doğrulaması bekliyor.
