@@ -177,3 +177,18 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Bu nedenle ilk iş Aşama 1'deki GTK test çakışmasını düzeltmek ve tüm CI'ı yeniden doğrulamaktır.
 
 **İlk geliştirme:** GTK entegrasyon testinde her parametre kombinasyonu için benzersiz test application ID kullan; testleri ve tüm CI'ı yeniden çalıştır.
+
+
+### İlk geliştirme kaydı — GTK test kimliği
+
+- Araştırma: GApplication kayıt sırasında uygulama kimliğinden türetilen D-Bus nesne yolunu dışa aktarır. Bu nedenle NON_UNIQUE kullanılsa bile aynı test sürecindeki ayrı uygulama nesneleri için aynı nesne yolunu tekrar kullanmak çakışma yaratabilir.
+- Çözüm: GTK entegrasyon testindeki application ID artık dil, tema ve pencere genişliği parametrelerini içeriyor; her parametre kombinasyonu ayrı D-Bus nesne yolu kullanıyor.
+- Resmî kaynaklar:
+  - https://docs.gtk.org/gio/method.Application.register.html
+  - https://docs.gtk.org/gio/class.Application.html
+  - https://docs.gtk.org/gio/method.Application.get_dbus_object_path.html
+  - https://pygobject.gnome.org/tutorials/gtk4/application.html
+- Kod değişikliği: tests/integration/test_gtk_live_monitor.py
+- Commit: cbee3cd696b269cab0b60ed1d9abfd00c9ab9de7
+- CI: https://github.com/Praxis1071/netfather/actions/runs/48015924855 — doğrulama bekleniyor.
+- Bu düzeltme yalnızca test fixture'ını değiştirir; uygulama çalışma koduna dokunulmamıştır.
