@@ -557,3 +557,57 @@ def test_controller_keeps_known_mac_when_neighbor_update_omits_lladdr():
     assert len(snapshot.devices) == 1
     assert snapshot.devices[0].mac == "aa:bb:cc:dd:ee:01"
     assert snapshot.devices[0].addresses == ("192.168.1.20",)
+
+
+def test_controller_moves_address_when_neighbor_mac_changes_without_merging_devices():
+    controller = MonitoringController()
+    controller._apply_neighbor(
+        _neighbor("192.168.1.20", NUD_REACHABLE, mac="aa:bb:cc:dd:ee:01"),
+        now=10.0,
+    )
+    controller._apply_neighbor(
+        _neighbor("192.168.1.21", NUD_REACHABLE, mac="aa:bb:cc:dd:ee:01"),
+        now=11.0,
+    )
+
+    controller._apply_neighbor(
+        _neighbor("192.168.1.20", NUD_REACHABLE, mac="aa:bb:cc:dd:ee:02"),
+        now=12.0,
+    )
+
+    snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
+    devices_by_mac = {device.mac: set(device.addresses) for device in snapshot.devices}
+    assert devices_by_mac == {
+        "aa:bb:cc:dd:ee:01": {"192.168.1.21"},
+        "aa:bb:cc:dd:ee:02": {"192.168.1.20"},
+    }
+
+
+def test_controller_ignores_lladdr_missing_update_with_ambiguous_identity():
+    controller = MonitoringController()
+    controller._apply_neighbor(
+        _neighbor("192.168.1.20", NUD_REACHABLE, mac="aa:bb:cc:dd:ee:01"),
+        now=10.0,
+    )
+    controller._apply_neighbor(
+        _neighbor("192.168.1.21", NUD_REACHABLE, mac="aa:bb:cc:dd:ee:02"),
+        now=11.0,
+    )
+    # Simulate conflicting historical ownership for the same IP.
+    controller._records["3:aa:bb:cc:dd:ee:02"].addresses.add("192.168.1.20")
+    before = {
+        key: set(record.addresses)
+        for key, record in controller._records.items()
+    }
+
+    controller._apply_neighbor(
+        _neighbor("192.168.1.20", NUD_STALE, mac=None),
+        now=12.0,
+    )
+
+    after = {
+        key: set(record.addresses)
+        for key, record in controller._records.items()
+    }
+    assert after == before
+
