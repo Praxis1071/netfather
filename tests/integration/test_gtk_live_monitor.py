@@ -121,7 +121,18 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
         assert not window.map_page._started
         assert not controller.started
     finally:
+        # Exercise window-close cleanup while the page owns an active GLib
+        # animation source and a controller subscription.
+        settings.set_property("gtk-enable-animations", True)
+        window.map_page.start()
+        assert window.map_page._animation_source is not None
         window.cleanup()
+        assert window._closing
+        assert window.map_page._cleaned
+        assert window.map_page._animation_source is None
+        assert window.map_page._unsubscribe_controller is None
+        controller.stop()
+        assert not controller.started
         window.destroy()
         theme_controller.cleanup()
         settings.set_property("gtk-enable-animations", animations_before)
