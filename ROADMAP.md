@@ -25,7 +25,7 @@ NetFather, kullanıcının kendi yerel ağındaki cihazların gözlemlenebilir d
 - Ağ envanteri yerel kalır; uzaktaki servislere gönderilmez.
 - Harita fiziksel kablolama veya kesin L2 topolojisi iddiasında bulunmaz.
 
-**Keşif gerçeği:** Linux neighbor tablosu yalnızca kernel'in öğrendiği ARP/NDP komşularını gösterir. Bu nedenle kontrollü aktif keşif eklenecektir. IPv4 için yalnızca seçili arayüzün doğrudan bağlı olduğu on-link subnet hedefleri, katı adres/saniye ve toplam hedef sınırlarıyla yoklanır. ICMP yanıtı vermeyen cihazlar yalnızca sessiz oldukları için offline sayılmaz. IPv6 için geniş prefix brute-force yapılmaz; NDP neighbor cache, multicast tabanlı standart keşif ve gözlemlenen adresler değerlendirilir. Keşif hiçbir zaman varsayılan ağ geçidinin arkasındaki uzak ağlara veya internet geneline yönelmez.
+**Keşif gerçeği:** Linux neighbor tablosu yalnızca kernel'in öğrendiği ARP/NDP komşularını gösterir. Bu nedenle kontrollü aktif keşif eklenecektir. IPv4 için yalnızca seçili arayüzün doğrudan bağlı olduğu on-link subnet hedefleri, katı adres/saniye ve toplam hedef sınırlarıyla yoklanır. ICMP yanıtı vermeyen cihazlar yalnızca sessiz oldukları için offline sayılmaz. IPv6 için geniş prefix brute-force yapılmaz; NDP neighbor cache/event'leri, link-local ICMPv6 all-nodes multicast ve IPv6 mDNS/DNS-SD kullanılır. Keşif hiçbir zaman varsayılan ağ geçidinin arkasındaki uzak ağlara veya internet geneline yönelmez.
 
 ## 2. Mevcut temel
 
@@ -70,12 +70,14 @@ Mevcut pasif keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. 
 - [ ] Neighbor kaydının yokluğunu tek başına offline kanıtı sayma.
 - [x] **Aktif IPv4 hedef planlayıcısı:** bağlı arayüzün on-link subnet'ini hesaplar; network/broadcast/gateway/local adreslerini atlar; 4096 hedef sınırı aşılırsa kısmi tarama yerine turu reddeder.
 - [x] **Ayrıcalıksız ICMP probe:** Linux `SOCK_DGRAM/IPPROTO_ICMP` ping socket'i runtime'da açıp aktif local IPv4 adresine bind eder; raw socket/root/pkexec kullanmaz. Socket izni yoksa pasif gözlem sürer ve UI uyarı gösterir.
-- [x] **Sürekli IPv4 keşif işçisi:** GTK ve rtnetlink event döngüsünden ayrı thread'de çalışır; 30 saniyelik turlarla tekrarlar; ağ bağlamı değişince aktif taramayı iptal eder.
+- [x] **Sürekli dual-stack keşif işçisi:** GTK ve rtnetlink event döngüsünden ayrı thread'de çalışır; 30 saniyelik turlarla tekrarlar; IPv4/IPv6 adresi veya arayüz bağlamı değişince aktif turu iptal eder.
 - [x] **Yanıt korelasyonu:** ICMP Echo Reply tipi/kodu, sıra numarası, kaynak IP ve mevcut ağ bağlamı doğrulanır; eski ağdan gelen sonuçlar atılır.
 - [x] **Yük sınırları:** tur başına en fazla 4096 hedef, 64 probe/saniye, 64 eşzamanlı istek ve 0.8 saniye yanıt süresi kullanılır; probe döngüsü iptal edilebilir.
 - [x] **Presence semantiği:** pozitif ICMP/neighbor kanıtı online yapar; timeout tek başına offline yapmaz; kanıt eskidiğinde unknown'a döner. Mevcut NUD_FAILED açık negatif kanıtı korunur.
-- [ ] **IPv6 aktif keşif:** /64 brute-force yapma; NDP cache/event, gözlemlenmiş IPv6 adresleri ve link-local ICMPv6 multicast yöntemlerini ayrı uygula.
-- [ ] **Protokol tabanlı keşif:** mDNS/DNS-SD, SSDP/UPnP ve WS-Discovery gibi standart yerel-link keşiflerini ekle; bunların yalnızca kendini ilan eden servis/cihazları bulduğunu açıkça göster. TCP/UDP port taramasına dönüştürme.
+- [x] **IPv6 aktif keşif:** NDP cache/event gözlemiyle birlikte link-local ICMPv6 Echo all-nodes multicast (ff02::1) uygulanır; yanıt sıra numarası ve ingress interface index ile doğrulanır. IPv6 prefix brute-force yapılmaz.
+- [x] **Protokol tabanlı keşif:** mDNS/DNS-SD IPv4 ve IPv6 üzerinde; SSDP/UPnP ve WS-Discovery IPv4 üzerinde uygulanır. Yalnızca kendini ilan eden servis/cihazlar bulunur; TCP/UDP port taraması yapılmaz.
+- [ ] **IPv6 protokol kapsamını genişlet:** ihtiyaç ve gerçek ağ testleri doğrularsa SSDP/UPnP ve WS-Discovery IPv6 multicast desteğini ekle.
+- [ ] **Cihaz adı/servis zenginleştirmesi:** mDNS/SSDP kayıtlarından hostname ve sınırlı cihaz açıklamasını güvenilir IP kaydıyla eşleştir; belirsiz eşleşmeyi cihaz kimliği gibi sunma.
 - [ ] **Gerçek ağ doğrulaması:** ping kapalı cihaz, ICMP filtreleyen cihaz, uyuyan cihaz, DHCP değişimi, Wi-Fi roaming ve Flatpak sandbox senaryolarını gerçek hostta dene.
 
 **Tamamlanma ölçütü:** Gerçek ağ senaryoları belgelenmiş ve test edilmiş; durum semantiği yanlış kesinlik üretmiyor; keşif sınırları kullanıcıya açık.
@@ -178,18 +180,21 @@ Mevcut pasif keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. 
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit (bu kayıt öncesi): bbef2b804f1c6583f5400108ad7f5a33d2f1ca83.
-- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48029112294.
-- Python 3.12, 3.13 ve 3.14: her birinde 102 passed, 4 skipped.
-- Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox NETLINK_ROUTE/controller lifecycle smoke testleri başarılı.
-- Rtnetlink adres parser'ı genişletilmiş IFA_FLAGS alanını koruyor; geçici/DAD başarısız IPv6 adresleri kullanılabilir adres seçiminden çıkarılıyor.
-- Deprecated IPv6 adresi tek aday değilse, adres seçimi deprecated olmayan adrese öncelik veriyor.
-- Neighbor kimliği, MAC bilgisinin sonradan gelmesi veya geçici olarak eksik olması durumunda mevcut IP kaydıyla eşleştiriliyor; MAC değiştiğinde aynı IP eski kayıttan ayrılıyor ve belirsiz lladdr'siz olaylarda kimlik tahmini yapılmıyor.
-- RTM_DELNEIGH adres eşlemesini kaldırıyor fakat cihazın son görülme kaydını ve muhafazakâr presence durumunu koruyor; FAILED/INCOMPLETE olayları yeni IP/MAC sahipliği oluşturmuyor.
-- Aşama 2 kod tarafında adres seçimi, neighbor kimliği, silme olayları, interface index lifecycle ve DHCP aynı-subnet adres yenilemesinde kayıt devamlılığı için ilk düzeltmeler/testler tamamlandı; gerçek host testleri henüz yapılmadı.
+- Güncel main commit (bu kayıt öncesi): 564f5529519edeb65980bca2327be1ee693e6b9e.
+- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48039330197.
+- Python 3.12, 3.13 ve 3.14: her birinde 142 passed, 4 skipped.
+- Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox smoke testleri başarılı.
+- Rtnetlink link/address/route/neighbor gözlemi ve mevcut cihaz kimliği/presence düzeltmeleri korunuyor.
+- IPv4 aktif keşif: on-link subnet planlayıcısı, 4096 hedef sınırı, 64 probe/saniye, 64 eşzamanlı istek ve 0.8 saniye yanıt süresi.
+- ICMPv4 ve ICMPv6 için ayrıcalıksız Linux ping datagram socket'leri runtime'da deneniyor; raw socket, root veya pkexec gerekmiyor. Yetki/socket yoksa aktif probe başarısızlığı uyarı olarak raporlanıyor ve pasif gözlem sürüyor.
+- IPv6 aktif keşif link-local kaynak adresiyle ff02::1 all-nodes multicast üzerinden yapılıyor; /64 adres taraması yok. Yanıtlar sıra numarası ve gelen arayüz indeksiyle doğrulanıyor.
+- mDNS/DNS-SD IPv4 ve IPv6 multicast üzerinde; SSDP/UPnP ve WS-Discovery IPv4 üzerinde çalışıyor. Bu protokoller port taraması yapmadan yalnızca kendini ilan eden cihazları keşfedebilir.
+- Keşif worker'ı GTK ve rtnetlink event döngüsünden ayrı çalışıyor; 30 saniyelik periyodik turları var. DHCP/IP değişimi, interface değişimi ve eski keşif bağlamından gelen sonuçlar için iptal ve token doğrulaması mevcut.
+- Worker kapatma/wakeup yarış durumu ve aynı subnet içinde DHCP adresi değiştiğinde eski sonuçların sızması için regresyon testleri eklendi.
+- Online durumu yalnızca pozitif ICMP/neighbor kanıtıyla güçlenir. Tek timeout cihazı offline yapmaz; kanıt eskidiğinde unknown'a döner.
+- **Gerçek CachyOS/Arch LAN testi henüz yapılmadı.** CI testleri ve sandbox smoke testi gerçek router/telefon/IoT cihazlarının keşfedildiğini kanıtlamaz. Bu nedenle gerçek host doğrulaması Aşama 2'nin açık kalan zorunlu maddesidir.
 
-**Sıradaki öncelik:** Kullanıcının 2026-12-08 tarihli ürün kararı doğrultusunda Aşama 2'nin önceliği kontrollü aktif LAN keşfidir. Önce ayrıcalıksız IPv4 probe tasarımı ve test edilebilir hedef planlayıcısı; ardından controller entegrasyonu ve sürekli keşif döngüsü. Gerçek CachyOS/Arch host ve Flatpak doğrulaması mock/CI ile tamamlanmış sayılmayacak.
-
+**Sıradaki öncelik:** CachyOS/Arch üzerinde Ethernet ve Wi-Fi ile gerçek ağ doğrulaması; özellikle ICMP engelleyen/uyuyan cihazlar, DHCP yenileme, dual-stack, multicast davranışı ve Flatpak sandbox. Gerçek host testi olmadan "her cihaz kesin bulunur" iddiası yapılmayacak.
 
 ### İlk geliştirme kaydı — GTK test kimliği
 
