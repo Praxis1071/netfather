@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ipaddress
+import queue
 import threading
 import time
 from dataclasses import dataclass, field
@@ -9,6 +10,7 @@ from datetime import datetime, timezone
 from typing import Callable
 
 from core.i18n import tr
+from network.discovery import IPv4DiscoveryWorker, ProbeSummary
 from network.interface import NetworkStatus, _network_status_from_snapshot
 from network.rtnetlink import (
     NUD_FAILED,
@@ -143,6 +145,9 @@ class MonitoringController:
         self._event_socket: RtnetlinkEventSocket | None = None
         self._state_lock = threading.RLock()
         self._warnings: tuple[str, ...] = ()
+        self._discovery_warning: str | None = None
+        self._discovery_results: queue.SimpleQueue = queue.SimpleQueue()
+        self._discovery_worker = IPv4DiscoveryWorker(self._queue_discovery_result)
 
     @property
     def running(self) -> bool:
@@ -179,6 +184,7 @@ class MonitoringController:
                     target=self._run, name="netfather-monitoring", daemon=True
                 )
                 self._thread.start()
+                self._discovery_worker.start()
 
     def _clear_session_state(self) -> None:
         # This also runs from the worker's finally block when a snapshot
@@ -192,6 +198,12 @@ class MonitoringController:
             self._interface_names.clear()
             self._snapshot = None
             self._warnings = ()
+            self._discovery_warning = None
+            while True:
+                try:
+                    self._discovery_results.get_nowait()
+                except queue.Empty:
+                    break
 
     @staticmethod
     def _close_event_socket(event_socket: RtnetlinkEventSocket) -> None:
@@ -208,6 +220,7 @@ class MonitoringController:
         with self._lifecycle_lock:
             self._stop.set()
             self._refresh.set()
+            self._discovery_worker.stop()
             event_socket = self._event_socket
             if event_socket is not None:
                 self._close_event_socket(event_socket)
@@ -420,6 +433,19 @@ class MonitoringController:
             # the new one. The first snapshot establishes the initial context.
             self._records.clear()
         self._context = context
+        if active_interface_index is not None and network.local_ip and network.prefix_length is not None:
+            try:
+                is_ipv4 = isinstance(ipaddress.ip_address(network.local_ip), ipaddress.IPv4Address)
+            except ValueError:
+                is_ipv4 = False
+            if is_ipv4:
+                self._discovery_worker.set_context(
+                    network.local_ip, network.prefix_length, network.gateway, context
+                )
+            else:
+                self._discovery_worker.set_context(None, None, None, context)
+        else:
+            self._discovery_worker.set_context(None, None, None, context)
         self._active_interface = network.interface
         self._active_interface_index = active_interface_index
         self._interface_names = {
@@ -437,6 +463,73 @@ class MonitoringController:
                 self._apply_neighbor(neighbor, now)
         self._age_records(now)
         self._publish(self._make_snapshot(network))
+
+    def _queue_discovery_result(
+        self, context: object, summary: ProbeSummary | None, error: str | None
+    ) -> None:
+        self._discovery_results.put((context, summary, error))
+        self._refresh.set()
+
+    def _apply_probe_result(self, address: str, now: float) -> None:
+        if self._active_interface_index is None:
+            return
+        matches = [
+            record for record in self._records.values()
+            if record.interface_index == self._active_interface_index
+            and address in record.addresses
+        ]
+        if len(matches) > 1:
+            return
+        if matches:
+            record = matches[0]
+        else:
+            key = f"{self._active_interface_index}:{address.lower()}"
+            record = self._records.get(key)
+            if record is None:
+                record = _DeviceRecord(
+                    key=key,
+                    interface_index=self._active_interface_index,
+                    interface=self._active_interface,
+                    mac=None,
+                )
+                self._records[key] = record
+        record.addresses.add(address)
+        record.state = "ICMP_ECHO_REPLY"
+        record.last_seen_monotonic = now
+        record.last_seen = datetime.now(timezone.utc)
+        record.status = "online"
+
+    def _drain_discovery_results(self) -> None:
+        changed = False
+        while True:
+            try:
+                token, summary, error = self._discovery_results.get_nowait()
+            except queue.Empty:
+                break
+            if token != self._context:
+                continue
+            if error:
+                self._discovery_warning = f"Active IPv4 discovery unavailable: {error}"
+                changed = True
+            elif summary is None:
+                self._discovery_warning = "Active IPv4 discovery skipped for this subnet"
+                changed = True
+            else:
+                self._discovery_warning = None
+                now = time.monotonic()
+                for address in summary.responsive:
+                    self._apply_probe_result(address, now)
+                self._age_records(now)
+                changed = True
+        if changed:
+            previous = self.snapshot
+            network = previous.network if previous else NetworkStatus()
+            self._publish(self._make_snapshot(network))
+
+    def _snapshot_warnings(self) -> tuple[str, ...]:
+        if self._discovery_warning:
+            return self._warnings + (self._discovery_warning,)
+        return self._warnings
 
     def _make_snapshot(self, network: NetworkStatus, error: str | None = None) -> MonitoringSnapshot:
         devices = tuple(sorted(
@@ -459,7 +552,7 @@ class MonitoringController:
             network=network,
             devices=devices,
             error=error,
-            warnings=self._warnings,
+            warnings=self._snapshot_warnings(),
             event_monitoring=self._event_socket is not None,
         )
 
@@ -523,6 +616,7 @@ class MonitoringController:
                 else:
                     self._stop.wait(0.5)
 
+                self._drain_discovery_results()
                 now = time.monotonic()
                 if self._refresh.is_set() or now >= next_reconcile:
                     self._refresh.clear()
