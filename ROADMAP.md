@@ -169,9 +169,9 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit (bu kayıt öncesi): 1f9f653c39e37af466c4353e996b7eb1cf7ddb28.
-- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48025677991.
-- Python 3.12, 3.13 ve 3.14: her birinde 99 passed, 4 skipped.
+- Güncel main commit (bu kayıt öncesi): d28e44bed7312b1b8876160ceebd272dff93e382.
+- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48027411302.
+- Python 3.12, 3.13 ve 3.14: her birinde 100 passed, 4 skipped.
 - Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox NETLINK_ROUTE smoke testleri başarılı.
 - Rtnetlink adres parser'ı genişletilmiş IFA_FLAGS alanını koruyor; geçici/DAD başarısız IPv6 adresleri kullanılabilir adres seçiminden çıkarılıyor.
 - Deprecated IPv6 adresi tek aday değilse, adres seçimi deprecated olmayan adrese öncelik veriyor.
@@ -408,3 +408,28 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48025677991.
 - Python 3.12/3.13/3.14 testlerinin her birinde 99 passed, 4 skipped; sistem Python entry-point, GTK4 ve Flatpak build/sandbox işleri de başarılı.
 - Sınır: Bu, fake client ile iki snapshot arasındaki controller reconciliation regresyon testidir; gerçek DHCP lease renewal veya gerçek ağ üzerinde test değildir.
+
+
+### On beşinci geliştirme kaydı — rtnetlink adres değişimi bildirimleri
+
+- Controller'ın RTM_NEWADDR ve RTM_DELADDR olaylarında yeniden ağ uzlaştırması istemesi için regresyon testi eklendi.
+- Test, olayın kendisini çözümlemek yerine event türünün controller'ın refresh bayrağını tetiklediğini doğrular; böylece yeni DHCP adresi veya kaldırılan adresin bir sonraki kernel snapshot'ında yeniden değerlendirilmesi sağlanır.
+- Teknik dayanak: Linux rtnetlink RTM_NEWADDR/RTM_DELADDR mesajları arayüze bağlı IP adreslerinin eklenmesi/kaldırılması için tanımlıdır.
+- Kaynaklar:
+  - https://man7.org/linux/man-pages/man7/rtnetlink.7.html
+  - https://github.com/torvalds/linux/blob/master/include/uapi/linux/rtnetlink.h
+- Değişen dosya: tests/test_monitoring_controller.py.
+- Test commit'i: d28e44bed7312b1b8876160ceebd272dff93e382.
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48027411302.
+- Python 3.12/3.13/3.14 testlerinin her birinde 100 passed, 4 skipped; sistem Python entry-point, GTK4 ve Flatpak build/sandbox işleri de başarılı.
+- Sınır: Bu, simüle edilmiş NetlinkMessage üzerinde event-dispatch regresyon testidir; gerçek DHCP veya Wi-Fi roaming testi değildir.
+
+### On altıncı geliştirme kaydı — tüm ağ bağlamı değişim bildirimleri
+
+- Önceki adres olayı testinin kapsamı RTM_NEWADDR/RTM_DELADDR ile sınırlıydı. Controller'ın ağ bağlamını etkileyebilecek altı rtnetlink olayının tamamı için refresh isteği üretmesi gerektiği doğrulamasını genişlettim: RTM_NEWLINK, RTM_DELLINK, RTM_NEWADDR, RTM_DELADDR, RTM_NEWROUTE, RTM_DELROUTE.
+- Teknik dayanak: Linux UAPI bu olay ailelerini link, adres ve route değişiklikleri olarak tanımlar. RTM_NEWLINK/RTM_DELLINK arayüz yaşam döngüsü; RTM_NEWROUTE/RTM_DELROUTE varsayılan yol değişiklikleri gibi durumlar için yeniden snapshot alınmasını sağlar.
+- Kaynak: https://github.com/torvalds/linux/blob/master/include/uapi/linux/rtnetlink.h
+- Değişen dosya: tests/test_monitoring_controller.py.
+- Test commit'i: 566629d14db425c0df8748e9418b5267eb05c013.
+- CI: https://github.com/Praxis1071/netfather/actions/runs/48027840555 — bu kayıt yazılırken beklemede; başarılı olduğu henüz iddia edilmemektedir.
+- Sınır: Simüle edilmiş event dispatch testi; gerçek interface unplug/replug veya Wi-Fi roaming doğrulaması değildir.
