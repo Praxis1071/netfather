@@ -75,7 +75,11 @@ def _network_status_from_snapshot(snapshot: NetlinkSnapshot) -> NetworkStatus:
                 and _usable_address(address.address, family, address.flags)
             ]
             selected = next(
-                (address for address in candidates if address.address == route.preferred_source),
+                (
+                    address for address in candidates
+                    if address.address == route.preferred_source
+                    and not address.flags & IFA_F_DEPRECATED
+                ),
                 min(candidates, key=lambda item: bool(item.flags & IFA_F_DEPRECATED))
                 if candidates else None,
             )
@@ -94,7 +98,10 @@ def _network_status_from_snapshot(snapshot: NetlinkSnapshot) -> NetworkStatus:
 
     # A configured interface can still be useful when no default route exists.
     for family in (AF_INET, AF_INET6):
-        for address in snapshot.addresses:
+        for address in sorted(
+            snapshot.addresses,
+            key=lambda item: bool(item.flags & IFA_F_DEPRECATED),
+        ):
             if address.family != family or address.interface_index not in links:
                 continue
             if not _usable_address(address.address, family, address.flags):
