@@ -41,7 +41,7 @@ class IPv4DiscoveryPlan:
 
 @dataclass(frozen=True, slots=True)
 class ProbeSummary:
-    """Positive IPv4 ICMP evidence from one bounded discovery cycle."""
+    """Positive evidence from bounded ICMP and local service discovery."""
 
     responsive: tuple[str, ...]
     attempted: int

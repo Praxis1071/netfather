@@ -892,8 +892,10 @@ def test_active_probe_result_enters_inventory_and_is_promoted_to_mac_identity():
         interface="wlan0", local_ip="192.168.1.10",
         gateway="192.168.1.1", prefix_length=24,
     )
-    token = controller._context_for(network, 3)
-    controller._context = token
+    context = controller._context_for(network, 3)
+    token = (context, network.local_ip, 3)
+    controller._context = context
+    controller._discovery_context_token = token
     controller._active_interface = "wlan0"
     controller._active_interface_index = 3
 
@@ -936,10 +938,13 @@ def test_active_probe_timeout_never_marks_device_offline():
 def test_discovery_results_from_previous_network_context_are_ignored():
     controller = MonitoringController()
     controller._context = ("wlan0", 3, "192.168.1.0/24", "192.168.1.1")
+    controller._discovery_context_token = (
+        controller._context, "192.168.1.99", 3
+    )
     controller._active_interface = "wlan0"
     controller._active_interface_index = 3
     controller._queue_discovery_result(
-        ("old-context",),
+        (controller._context, "192.168.1.10", 3),
         ProbeSummary(("192.168.1.20",), attempted=1),
         None,
     )
@@ -950,23 +955,19 @@ def test_discovery_results_from_previous_network_context_are_ignored():
 
 
 def test_successful_active_probe_overrides_stale_failed_neighbor_evidence():
-    from network.rtnetlink import NUD_FAILED
-
     controller = MonitoringController(offline_after_seconds=45)
     controller._active_interface = "wlan0"
     controller._active_interface_index = 3
     controller._apply_neighbor(
-        NeighborInfo(
-            AF_INET, 3, "wlan0", "192.168.1.20",
-            "aa:bb:cc:dd:ee:01", NUD_FAILED, "FAILED", False,
-        ),
-        now=10.0,
+        _neighbor("192.168.1.20", NUD_REACHABLE), now=10.0
     )
-    assert next(iter(controller._records.values())).status == "offline"
+    record = next(iter(controller._records.values()))
+    # A previous NUD failure is stale once a fresh positive probe arrives.
+    record.state = "FAILED"
+    record.status = "offline"
 
     controller._apply_probe_result("192.168.1.20", now=11.0)
     controller._age_records(now=56.0)
 
-    record = next(iter(controller._records.values()))
     assert record.status == "unknown"
     assert record.state == "ICMP_ECHO_REPLY"

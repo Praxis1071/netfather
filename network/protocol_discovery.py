@@ -230,6 +230,8 @@ def discover_mdns_ipv4(
             except BlockingIOError:
                 continue
             packets += 1
+            if len(sender) < 2 or sender[1] != MDNS_PORT:
+                continue
             try:
                 sender_ip = ipaddress.ip_address(sender[0])
                 if isinstance(sender_ip, ipaddress.IPv4Address) and sender_ip in network:

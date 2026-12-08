@@ -146,6 +146,7 @@ class MonitoringController:
         self._state_lock = threading.RLock()
         self._warnings: tuple[str, ...] = ()
         self._discovery_warning: str | None = None
+        self._discovery_context_token: object | None = None
         self._discovery_results: queue.SimpleQueue = queue.SimpleQueue()
         self._discovery_worker = IPv4DiscoveryWorker(self._queue_discovery_result)
 
@@ -183,8 +184,16 @@ class MonitoringController:
                 self._thread = threading.Thread(
                     target=self._run, name="netfather-monitoring", daemon=True
                 )
-                self._thread.start()
+                # Start the auxiliary worker before the monitor can publish
+                # its first snapshot; a listener may stop the controller
+                # immediately from that first callback.
                 self._discovery_worker.start()
+                try:
+                    self._thread.start()
+                except Exception:
+                    self._discovery_worker.stop()
+                    self._thread = None
+                    raise
 
     def _clear_session_state(self) -> None:
         # This also runs from the worker's finally block when a snapshot
@@ -199,6 +208,7 @@ class MonitoringController:
             self._snapshot = None
             self._warnings = ()
             self._discovery_warning = None
+            self._discovery_context_token = None
             while True:
                 try:
                     self._discovery_results.get_nowait()
@@ -433,6 +443,8 @@ class MonitoringController:
             # the new one. The first snapshot establishes the initial context.
             self._records.clear()
         self._context = context
+        discovery_token = (context, network.local_ip, active_interface_index)
+        self._discovery_context_token = discovery_token
         if active_interface_index is not None and network.local_ip and network.prefix_length is not None:
             try:
                 is_ipv4 = isinstance(ipaddress.ip_address(network.local_ip), ipaddress.IPv4Address)
@@ -440,12 +452,12 @@ class MonitoringController:
                 is_ipv4 = False
             if is_ipv4:
                 self._discovery_worker.set_context(
-                    network.local_ip, network.prefix_length, network.gateway, context
+                    network.local_ip, network.prefix_length, network.gateway, discovery_token
                 )
             else:
-                self._discovery_worker.set_context(None, None, None, context)
+                self._discovery_worker.set_context(None, None, None, discovery_token)
         else:
-            self._discovery_worker.set_context(None, None, None, context)
+            self._discovery_worker.set_context(None, None, None, discovery_token)
         self._active_interface = network.interface
         self._active_interface_index = active_interface_index
         self._interface_names = {
@@ -507,7 +519,7 @@ class MonitoringController:
                 token, summary, error = self._discovery_results.get_nowait()
             except queue.Empty:
                 break
-            if token != self._context:
+            if token != self._discovery_context_token:
                 continue
             if error:
                 self._discovery_warning = tr("Active IPv4 discovery unavailable: {v0}", v0=error)
