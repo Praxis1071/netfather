@@ -1,12 +1,12 @@
 # NetFather — Nihai Ürün Yol Haritası
 
 **Ürün:** Linux için salt-okunur, canlı yerel ağ izleme uygulaması  
-**Teknoloji:** Python, GTK4, Libadwaita, Linux NETLINK_ROUTE  
+**Teknoloji:** Python, GTK4, Libadwaita, Linux NETLINK_ROUTE ve kontrollü ayrıcalıksız aktif keşif  
 **Arayüz dilleri:** Türkçe ve İngilizce  
 **Dağıtım:** Önce doğrudan sistem Python'ı ile çalıştırma, ardından Flatpak  
 **Temel deneyim:** Uygulamayı aç → Canlı İzle'yi başlat → Gateway merkezli canlı ağ haritasını takip et.
 
-Bu dosya projenin tek geçerli yol haritasıdır. Geliştirme yalnızca bu ürün hedefine hizmet eder. Eski ağ yönetimi, firewall, ebeveyn kontrolü, derin tarama, trafik analizi ve bulut özellikleri kapsam dışıdır.
+Bu dosya projenin tek geçerli yol haritasıdır. Geliştirme yalnızca bu ürün hedefine hizmet eder. Firewall, ebeveyn kontrolü, port/servis/işletim sistemi taraması, paket yakalama, trafik içeriği analizi ve bulut özellikleri kapsam dışıdır. Kullanıcının 2026-12-08 tarihli açık ürün kararıyla, salt pasif neighbor gözlemine ek olarak kendi bağlı olduğu yerel alt ağda kontrollü, hız sınırlandırılmış ve sürekli yenilenen cihaz keşfi ürün kapsamına alınmıştır.
 
 ---
 
@@ -21,11 +21,11 @@ NetFather, kullanıcının kendi yerel ağındaki cihazların gözlemlenebilir d
 - İzleme kullanıcı tarafından başlatılır ve durdurulur.
 - Yalnızca Türkçe ve İngilizce desteklenir.
 - Arayüz sade, tutarlı, akıcı ve düşük kaynak tüketimli olur.
-- Uygulama normal kullanıcı yetkisiyle çalışır; root/pkexec/raw packet socket gerektirmez.
+- Uygulama normal kullanıcı yetkisiyle çalışır; root/pkexec/raw packet socket gerektirmez. Aktif keşif yalnızca işletim sistemi izin veriyorsa ayrıcalıksız ICMP datagram/ping socket veya normal UDP/IPv6 socket davranışı kullanır; izin yoksa pasif izlemeye düşer.
 - Ağ envanteri yerel kalır; uzaktaki servislere gönderilmez.
 - Harita fiziksel kablolama veya kesin L2 topolojisi iddiasında bulunmaz.
 
-**Keşif gerçeği:** Linux neighbor tablosu yalnızca kernel'in öğrendiği ARP/NDP komşularını gösterir. Sessiz cihazların her zaman bulunması garanti değildir. Bu sınırlama kullanıcıya dürüstçe anlatılmalıdır. Ek keşif yöntemi ancak teknik araştırma, gizlilik/güvenlik değerlendirmesi ve Flatpak doğrulaması sonrasında, ürün kapsamına uygunsa kararlaştırılır.
+**Keşif gerçeği:** Linux neighbor tablosu yalnızca kernel'in öğrendiği ARP/NDP komşularını gösterir. Bu nedenle kontrollü aktif keşif eklenecektir. IPv4 için yalnızca seçili arayüzün doğrudan bağlı olduğu on-link subnet hedefleri, katı adres/saniye ve toplam hedef sınırlarıyla yoklanır. ICMP yanıtı vermeyen cihazlar yalnızca sessiz oldukları için offline sayılmaz. IPv6 için geniş prefix brute-force yapılmaz; NDP neighbor cache, multicast tabanlı standart keşif ve gözlemlenen adresler değerlendirilir. Keşif hiçbir zaman varsayılan ağ geçidinin arkasındaki uzak ağlara veya internet geneline yönelmez.
 
 ## 2. Mevcut temel
 
@@ -40,7 +40,7 @@ Aşağıdaki altyapı zaten mevcut; gerekmedikçe yeniden yazılmayacak:
 - GNOME 51 Flatpak manifesti ve sandbox CI smoke testi.
 - Doğrudan sistem Python'ı ile çalıştırma ve çoklu Python CI testleri.
 
-Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod değişiklikleri gerçek bir eksik veya doğrulanmış hata ile gerekçelendirilecek.
+Mevcut pasif keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Aktif keşif ayrı bir bileşen olarak tasarlanacak; UI thread'inden bağımsız çalışacak, mevcut rtnetlink controller ile kontrollü biçimde birleştirilecek ve gerçek yanıt/neighbor kanıtını kaynağıyla birlikte taşıyacak.
 
 ## 3. Geliştirme sırası
 
@@ -68,8 +68,14 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - [ ] MAC randomization ve çoklu IP durumlarında cihaz kimliği modelini değerlendir.
 - [ ] Online/offline/unknown geçişlerinde yanlış pozitifleri önle.
 - [ ] Neighbor kaydının yokluğunu tek başına offline kanıtı sayma.
-- [ ] Sessiz cihazları bulma ihtiyacını ve olası ayrıcalıksız keşif yöntemlerini araştır; artı/eksi, gizlilik, ağ yükü ve Flatpak etkisini belgele.
-- [ ] Araştırma sonucu ek keşif gerekiyorsa önce tasarım kararı ve kabul ölçütü oluştur; onaylanan kapsam dışında tarama ekleme.
+- [ ] **Aktif IPv4 keşif motoru:** bağlı arayüzün on-link IPv4 subnet'ini hesapla; network/broadcast/gateway/local adreslerini doğru ele al; çok büyük subnetlerde güvenli hedef üst sınırı uygula.
+- [ ] **Ayrıcalıksız probe:** Linux ICMP datagram/ping socket kullanılabilirliğini runtime'da kontrol et; izin yoksa root isteme veya yetki yükseltme, pasif keşfe geri dön ve kullanıcıya nedeni bildir.
+- [ ] **Sürekli keşif döngüsü:** ilk keşfi hızlı başlat; sonraki turları aralıklı, artımlı ve rate-limit'li çalıştır; ağ/arayüz değişince iptal edip yeni subnet için yeniden planla.
+- [ ] **Yanıt korelasyonu:** probe ID/sequence, hedef IP, zaman aşımı ve arayüz bağlamını doğrula; gecikmiş veya eski ağdan gelen yanıtları yeni cihaza bağlama.
+- [ ] **Presence semantiği:** başarılı probe veya güncel neighbor REACHABLE kanıtı online olabilir; tek probe timeout'u offline değildir. Offline için birden fazla tur, grace ve açık negatif kanıt gerekir.
+- [ ] **IPv6 keşif stratejisi:** devasa prefix taraması yapma; NDP cache/event, on-link gözlemlenmiş adresler ve standart multicast tabanlı keşif yöntemlerini ayrı değerlendir.
+- [ ] **Yük ve güvenlik sınırları:** eşzamanlı probe sayısı, saniyelik paket hızı, subnet büyüklüğü, toplam tur süresi ve stop/close davranışı testlerle sabitlenir.
+- [ ] **Gerçek ağ doğrulaması:** ping kapalı cihaz, ICMP filtreleyen cihaz, uyuyan cihaz, DHCP değişimi, Wi-Fi roaming ve Flatpak sandbox senaryolarını gerçek hostta dene.
 
 **Tamamlanma ölçütü:** Gerçek ağ senaryoları belgelenmiş ve test edilmiş; durum semantiği yanlış kesinlik üretmiyor; keşif sınırları kullanıcıya açık.
 
@@ -145,6 +151,8 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 ## 5. Güvenlik ve gizlilik
 
 - Normal kullanıcı yetkisi; root, pkexec, raw packet socket veya ayrıcalıklı servis yok.
+- Aktif keşif yalnızca kullanıcının doğrudan bağlı olduğu yerel subnet ile sınırlı; port/servis taraması, kimlik bilgisi denemesi, exploit veya payload yok.
+- Probe hızı ve eşzamanlılık sınırlandırılır; keşif durdurulduğunda bekleyen işler ve socket'ler kapatılır.
 - Paket payload'ı, ziyaret edilen siteler veya trafik içeriği toplanmaz.
 - Envanter yerel ve geçicidir; uzaktaki servislere gönderilmez.
 - Log ve issue kayıtlarında gerçek IP/MAC/hostname bilgileri anonimleştirilir.
@@ -179,7 +187,7 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - RTM_DELNEIGH adres eşlemesini kaldırıyor fakat cihazın son görülme kaydını ve muhafazakâr presence durumunu koruyor; FAILED/INCOMPLETE olayları yeni IP/MAC sahipliği oluşturmuyor.
 - Aşama 2 kod tarafında adres seçimi, neighbor kimliği, silme olayları, interface index lifecycle ve DHCP aynı-subnet adres yenilemesinde kayıt devamlılığı için ilk düzeltmeler/testler tamamlandı; gerçek host testleri henüz yapılmadı.
 
-**Sıradaki öncelik:** Aşama 2'de gerçek CachyOS/Arch host üzerinde Ethernet/Wi-Fi, IPv4/IPv6, DHCP ve interface değişimi doğrulaması. Bu testler mock/CI ile tamamlanmış sayılmayacak.
+**Sıradaki öncelik:** Kullanıcının 2026-12-08 tarihli ürün kararı doğrultusunda Aşama 2'nin önceliği kontrollü aktif LAN keşfidir. Önce ayrıcalıksız IPv4 probe tasarımı ve test edilebilir hedef planlayıcısı; ardından controller entegrasyonu ve sürekli keşif döngüsü. Gerçek CachyOS/Arch host ve Flatpak doğrulaması mock/CI ile tamamlanmış sayılmayacak.
 
 
 ### İlk geliştirme kaydı — GTK test kimliği
@@ -460,3 +468,37 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48029112294.
 - Python 3.12/3.13/3.14 testlerinin her birinde 102 passed, 4 skipped; sistem Python entry-point, GTK4, Flatpak build ve gerçek kernel sandbox lifecycle smoke testleri başarılı.
 - Sınır: Bu testler soket oluşturma/kapatma hata yollarını kontrollü OSError ile simüle eder. CachyOS host üzerinde gerçek descriptor exhaustion veya gerçek ağ arayüzü geçişi testi değildir.
+
+### Ürün kararı ve keşif mimarisi güncellemesi — 2026-12-08
+
+Kullanıcı talebi: NetFather'ın gerçek bir ağ izleme uygulaması olması için ağdaki cihazları arka planda sürekli keşfetmesi; geliştirme odağının aktif cihaz keşfi olması.
+
+Önceki pasif-only sınır bu açık kararla güncellendi. Yeni kapsam:
+- Kullanıcının bağlı olduğu yerel ağdaki cihazları aktif ve periyodik olarak keşfet.
+- Var olan rtnetlink neighbor/event gözlemini koru; aktif probe sonuçlarıyla tek bir cihaz envanterinde birleştir.
+- Root, pkexec, CAP_NET_RAW veya AF_PACKET gerektiren tasarıma geçme.
+- Port/servis/OS taraması, trafik yakalama, uzak subnet veya internet taraması yapma.
+- Tek bir ICMP timeout'unu offline kanıtı sayma; ICMP filtreleme ve uyku durumlarını hesaba kat.
+
+Araştırma bulguları:
+1. Linux kernel'in `ping_group_range` sysctl ayarı, ICMP datagram socket oluşturabilen group ID aralığını belirler. Varsayılan `1 0` aralığı hiçbir gruba izin vermez; bu nedenle unprivileged ping socket tüm Linux kurulumlarında garanti değildir. Uygulama bu yeteneği çalışma anında sınamalı, başarısızsa ayrıcalık istemeden pasif moda dönmelidir.
+   - https://docs.kernel.org/networking/ip-sysctl.html
+   - https://man7.org/linux/man-pages/man7/icmp.7.html
+2. `ping`, ICMP Echo Request/Reply ile host erişilebilirliğini sınar; ICMP yanıt vermemek hostun kapalı olduğunu kanıtlamaz.
+   - https://man7.org/linux/man-pages/man8/ping.8.html
+   - https://www.rfc-editor.org/rfc/rfc792
+3. IPv6 NDP, hedefe özgü solicited-node multicast Neighbor Solicitation kullanır. IPv6 prefix'i körlemesine adres adres taramak ölçeklenebilir değildir; NDP cache/event ve multicast tabanlı yöntemler ayrı tasarlanmalıdır.
+   - https://www.rfc-editor.org/rfc/rfc4861
+4. Flatpak `--share=network` sandbox ağ erişimi sağlar; fakat bu izin tek başına host raw socket/AF_PACKET yetkisi vermez. Gerçek keşif socket türü sandbox içinde ayrıca doğrulanmalıdır.
+   - https://docs.flatpak.org/en/latest/sandbox-permissions.html
+   - https://docs.flatpak.org/en/latest/manifests.html
+
+Mimari kararı:
+- İlk aktif keşif dilimi yalnızca seçili arayüzün doğrudan bağlı IPv4 subnet'ini kapsayacak.
+- Subnet hedefleri deterministik üretilecek; network/broadcast/local/gateway adresleri atlanacak ve büyük prefix'ler için sabit üst sınır olacak.
+- Probe planlayıcı, socket transport ve MonitoringController entegrasyonu ayrı sorumluluklar olacak.
+- Tekrarlı tarama kontrollü hız, eşzamanlılık, timeout, tur aralığı ve iptal desteğiyle yapılacak.
+- Aktif probe yanıtı ile NUD cache kanıtı ayrı kaynaklar olarak tutulacak; presence kuralları bu kaynakları yanlış kesinliğe dönüştürmeyecek.
+- IPv6 aktif keşif, IPv4 probe diliminden sonra ayrı tasarım/gerçek ağ doğrulamasıyla ele alınacak.
+
+Bu kayıt yalnızca kapsam ve mimari kararını belgeler; henüz aktif probe runtime kodu eklenmiş değildir.
