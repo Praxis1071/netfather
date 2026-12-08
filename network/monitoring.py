@@ -238,7 +238,43 @@ class MonitoringController:
         if neighbor.flags & NTF_PROXY:
             return
         key = self._device_key(neighbor)
+        address_key = f"{neighbor.interface_index}:{neighbor.address.lower()}"
         record = self._records.get(key)
+
+        if neighbor.mac is None:
+            # A neighbor update may omit lladdr. Reuse the known MAC identity
+            # when this IP maps to exactly one existing device on the interface.
+            matches = [
+                item for item in self._records.values()
+                if item.interface_index == neighbor.interface_index
+                and neighbor.address in item.addresses
+            ]
+            if len(matches) == 1:
+                record = matches[0]
+                key = record.key
+        elif address_key != key:
+            # Promote an IP-only record when the kernel later supplies lladdr,
+            # or merge it into an already-known record for that MAC.
+            address_record = self._records.get(address_key)
+            if address_record is not None and address_record.mac is None:
+                self._records.pop(address_key)
+                if record is None:
+                    address_record.key = key
+                    address_record.mac = neighbor.mac
+                    self._records[key] = address_record
+                    record = address_record
+                else:
+                    record.addresses.update(address_record.addresses)
+                    if (
+                        address_record.last_seen_monotonic is not None
+                        and (
+                            record.last_seen_monotonic is None
+                            or address_record.last_seen_monotonic > record.last_seen_monotonic
+                        )
+                    ):
+                        record.last_seen_monotonic = address_record.last_seen_monotonic
+                        record.last_seen = address_record.last_seen
+
         if record is None:
             # A deletion or failed/incomplete cache entry is not evidence that
             # an otherwise unknown device should be added to the live map.
