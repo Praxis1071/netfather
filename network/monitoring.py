@@ -243,12 +243,16 @@ class MonitoringController:
 
         if neighbor.mac is None:
             # A neighbor update may omit lladdr. Reuse the known MAC identity
-            # when this IP maps to exactly one existing device on the interface.
+            # only when the address maps to one unambiguous record.
             matches = [
                 item for item in self._records.values()
                 if item.interface_index == neighbor.interface_index
                 and neighbor.address in item.addresses
             ]
+            if len(matches) > 1:
+                # Conflicting historical identities are not enough evidence
+                # to attach this event to any one device.
+                return
             if len(matches) == 1:
                 record = matches[0]
                 key = record.key
@@ -274,6 +278,20 @@ class MonitoringController:
                     ):
                         record.last_seen_monotonic = address_record.last_seen_monotonic
                         record.last_seen = address_record.last_seen
+
+            # A kernel neighbor entry is keyed by protocol address + interface,
+            # not by a physical device identity. If that mapping changes MAC,
+            # move this address away from its previous MAC record without
+            # merging the two identities.
+            for previous_key, previous_record in tuple(self._records.items()):
+                if (
+                    previous_key != key
+                    and previous_record.interface_index == neighbor.interface_index
+                    and neighbor.address in previous_record.addresses
+                ):
+                    previous_record.addresses.discard(neighbor.address)
+                    if not previous_record.addresses:
+                        self._records.pop(previous_key, None)
 
         if record is None:
             # A deletion or failed/incomplete cache entry is not evidence that
