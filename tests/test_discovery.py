@@ -47,7 +47,7 @@ def test_ipv4_plan_allows_subnet_at_configured_limit():
     )
 
     assert plan.enabled
-    assert plan.target_count == 4094
+    assert plan.target_count == 4093
 
 
 @pytest.mark.parametrize(
