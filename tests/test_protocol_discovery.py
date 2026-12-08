@@ -160,3 +160,23 @@ def test_ws_discovery_parser_requires_correlated_probe_match_from_local_subnet()
     assert parse_ws_discovery_response(response, "192.168.2.20", network, message_id) is None
     assert parse_ws_discovery_response(response, "192.168.1.20", network, "urn:uuid:other") is None
     assert parse_ws_discovery_response(b"<not-xml", "192.168.1.20", network, message_id) is None
+
+
+def test_ipv6_service_discovery_reports_addresses_and_isolates_errors():
+    from network.protocol_discovery import discover_ipv6_services
+
+    result = discover_ipv6_services(
+        "fe80::10",
+        7,
+        mdns_discover=lambda _local, _index, *, stop_event: ("fe80::20", "192.168.1.20"),
+    )
+    assert result == ServiceDiscoverySummary(
+        addresses=("fe80::20", "192.168.1.20")
+    )
+
+    unavailable = discover_ipv6_services(
+        "fe80::10",
+        7,
+        mdns_discover=lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("blocked")),
+    )
+    assert unavailable.warnings == ("IPv6 mDNS discovery unavailable: blocked",)

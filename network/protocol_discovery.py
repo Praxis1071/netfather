@@ -291,6 +291,158 @@ def discover_mdns_ipv4(
         udp_socket.close()
 
 
+
+def _packet_interface_index(ancillary: Iterable[tuple[int, int, bytes]]) -> int | None:
+    packet_info_type = getattr(socket, "IPV6_PKTINFO", None)
+    if packet_info_type is None:
+        return None
+    for level, kind, data in ancillary:
+        if (
+            level == socket.IPPROTO_IPV6
+            and kind == packet_info_type
+            and len(data) >= 20
+        ):
+            _destination, interface_index = struct.unpack("=16sI", data[:20])
+            return interface_index
+    return None
+
+
+def discover_mdns_ipv6(
+    local_ipv6: str,
+    interface_index: int,
+    *,
+    timeout: float = 1.5,
+    stop_event: threading.Event | None = None,
+    socket_factory: Callable = socket.socket,
+    select_fn: Callable = select.select,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> tuple[str, ...]:
+    """Browse DNS-SD over the IPv6 link-local mDNS multicast group."""
+    if timeout <= 0 or interface_index < 1:
+        raise ValueError("IPv6 mDNS timeout and interface index must be positive")
+    local = ipaddress.IPv6Address(local_ipv6.split("%", 1)[0])
+    if not local.is_link_local:
+        raise ValueError("IPv6 mDNS requires a link-local source address")
+    if not hasattr(socket, "IPV6_RECVPKTINFO") or not hasattr(socket, "IPV6_PKTINFO"):
+        raise OSError("IPv6 packet interface metadata is unavailable")
+
+    cancelled = stop_event or threading.Event()
+    udp_socket = socket_factory(socket.AF_INET6, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    found: set[str] = set()
+    queried: set[tuple[str, int]] = set()
+    initial_questions = [(MDNS_META_SERVICE, 12)] + [
+        (name, 12) for name in COMMON_MDNS_SERVICES
+    ]
+    try:
+        udp_socket.setblocking(False)
+        udp_socket.setsockopt(
+            socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_IF, interface_index
+        )
+        udp_socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 1)
+        udp_socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_RECVPKTINFO, 1)
+        udp_socket.bind((str(local), 0, 0, interface_index))
+        udp_socket.sendto(
+            build_mdns_query(initial_questions),
+            ("ff02::fb", MDNS_PORT, 0, interface_index),
+        )
+        queried.update((name.lower(), kind) for name, kind in initial_questions)
+        deadline = monotonic() + timeout
+        packets = 0
+
+        while not cancelled.is_set() and monotonic() < deadline and packets < 256:
+            remaining = deadline - monotonic()
+            readable, _writable, _errors = select_fn(
+                [udp_socket], [], [], min(0.1, max(0.0, remaining))
+            )
+            if not readable:
+                continue
+            try:
+                packet, ancillary, flags, sender = udp_socket.recvmsg(
+                    9000, socket.CMSG_SPACE(20)
+                )
+            except BlockingIOError:
+                continue
+            packets += 1
+            if flags & getattr(socket, "MSG_TRUNC", 0):
+                continue
+            if len(sender) < 2 or sender[1] != MDNS_PORT:
+                continue
+            if _packet_interface_index(ancillary) != interface_index:
+                continue
+            try:
+                sender_ip = ipaddress.IPv6Address(sender[0].split("%", 1)[0])
+                if not sender_ip.is_unspecified and not sender_ip.is_multicast:
+                    found.add(str(sender_ip))
+                records = parse_mdns_response(packet)
+            except ValueError:
+                continue
+
+            for address in records.addresses:
+                parsed = ipaddress.ip_address(address)
+                if isinstance(parsed, ipaddress.IPv6Address):
+                    if not parsed.is_unspecified and not parsed.is_multicast:
+                        found.add(str(parsed))
+                elif parsed.is_private or parsed.is_link_local:
+                    found.add(str(parsed))
+
+            followups: list[tuple[str, int]] = []
+            followups.extend(
+                (name, 12) for name in records.service_types
+                if (name, 12) not in queried
+            )
+            followups.extend(
+                (name, 33) for name in records.service_instances
+                if (name, 33) not in queried
+            )
+            for name in records.hostnames:
+                for kind in (1, 28):
+                    if (name, kind) not in queried:
+                        followups.append((name, kind))
+            if followups:
+                unique = []
+                for question in followups:
+                    normalized = (question[0].lower(), question[1])
+                    if normalized not in queried and normalized not in unique:
+                        unique.append(normalized)
+                for start in range(0, min(len(unique), 32), 16):
+                    batch = unique[start:start + 16]
+                    if batch:
+                        udp_socket.sendto(
+                            build_mdns_query(batch),
+                            ("ff02::fb", MDNS_PORT, 0, interface_index),
+                        )
+                        queried.update(batch)
+
+        return tuple(sorted(
+            found,
+            key=lambda value: (
+                ipaddress.ip_address(value).version,
+                int(ipaddress.ip_address(value)),
+            ),
+        ))
+    finally:
+        udp_socket.close()
+
+
+def discover_ipv6_services(
+    local_ipv6: str,
+    interface_index: int,
+    *,
+    stop_event: threading.Event | None = None,
+    mdns_discover: Callable = discover_mdns_ipv6,
+) -> ServiceDiscoverySummary:
+    """Run IPv6 DNS-SD independently from the ICMPv6 all-nodes probe."""
+    cancelled = stop_event or threading.Event()
+    try:
+        addresses = mdns_discover(
+            local_ipv6, interface_index, stop_event=cancelled
+        )
+        return ServiceDiscoverySummary(addresses=tuple(addresses))
+    except (OSError, ValueError) as exc:
+        return ServiceDiscoverySummary(
+            warnings=(f"IPv6 mDNS discovery unavailable: {exc}",)
+        )
+
 def build_ssdp_search() -> bytes:
     return (
         "M-SEARCH * HTTP/1.1\r\n"

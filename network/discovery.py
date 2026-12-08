@@ -15,7 +15,11 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
-from network.protocol_discovery import ServiceDiscoverySummary, discover_ipv4_services
+from network.protocol_discovery import (
+    ServiceDiscoverySummary,
+    discover_ipv4_services,
+    discover_ipv6_services,
+)
 
 
 DEFAULT_MAX_TARGETS = 4096
@@ -398,6 +402,7 @@ class IPv4DiscoveryWorker:
         probe_runner: Callable = probe_ipv4_targets,
         service_runner: Callable = discover_ipv4_services,
         ipv6_probe_runner: Callable = probe_ipv6_all_nodes,
+        ipv6_service_runner: Callable = discover_ipv6_services,
     ) -> None:
         if interval_seconds <= 0:
             raise ValueError("discovery interval must be positive")
@@ -406,6 +411,7 @@ class IPv4DiscoveryWorker:
         self.probe_runner = probe_runner
         self.service_runner = service_runner
         self.ipv6_probe_runner = ipv6_probe_runner
+        self.ipv6_service_runner = ipv6_service_runner
         self._lock = threading.RLock()
         self._context: tuple[
             str | None, int | None, str | None, object, str | None, int | None
@@ -527,6 +533,14 @@ class IPv4DiscoveryWorker:
 
                 # IPv6 is discovered on-link only. Never enumerate an IPv6 prefix.
                 if ipv6_local_ip is not None and interface_index is not None:
+                    try:
+                        ipv6_services: ServiceDiscoverySummary = self.ipv6_service_runner(
+                            ipv6_local_ip, interface_index, stop_event=cancel
+                        )
+                        addresses.update(ipv6_services.addresses)
+                        warnings.extend(ipv6_services.warnings)
+                    except (OSError, ValueError) as exc:
+                        warnings.append(f"IPv6 service discovery unavailable: {exc}")
                     try:
                         addresses.update(
                             self.ipv6_probe_runner(

@@ -351,6 +351,7 @@ def test_ipv6_only_discovery_worker_publishes_multicast_results():
         lambda token, summary, error: (delivered.append((token, summary, error)), finished.set()),
         interval_seconds=60,
         service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
+        ipv6_service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
         ipv6_probe_runner=lambda local, index, *, stop_event: ("fe80::20",),
     )
     worker.set_context(
