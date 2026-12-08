@@ -169,13 +169,13 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: d87c3393aa0fa1bd2be7c079d9dcc9b9afa74002.
+- Güncel main commit: 084295bfe45e0f393b5cbab8b0dfe9c19970f56a.
 - GTK entegrasyon testindeki D-Bus application ID çakışması giderildi.
 - Python 3.12, 3.13 ve 3.14 testleri başarılı.
 - Sistem Python entry-point kontrolü başarılı.
 - GTK4 canlı harita ve izleme lifecycle entegrasyon testi başarılı.
 - GNOME 51 Flatpak build, kurulum ve sandbox smoke testleri başarılı.
-- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48016795355
+- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48017323217
 
 **Sıradaki öncelik:** Aşama 1 kapsamında MonitoringController ve rtnetlink event socket lifecycle/hata toparlama davranışlarının kaynak kod ve testlerle derin incelenmesi.
 
@@ -212,3 +212,17 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Commit: d87c3393aa0fa1bd2be7c079d9dcc9b9afa74002.
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48016795355 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
 - Sınır: Bu değişiklik yalnızca event socket referansının kapanma yarışını giderir; MonitoringController'ın tüm lifecycle ve hata toparlama kapsamı henüz tamamlanmış sayılmaz.
+
+
+### Üçüncü geliştirme kaydı — worker thread içinden stop ve restart temizliği
+
+- Kod incelemesi: MonitoringController.stop(), çağrı worker thread'inin kendisinden gelirse deadlock önlemek için join yapmadan dönüyordu. Ancak oturum kayıtlarını temizleyen kod join sonrasında olduğundan bu dalda snapshot ve cihaz kayıtları temizlenmiyordu. Sonraki start() eski kayıtları yeni oturuma taşıyabiliyordu.
+- Araştırma: Python threading belgeleri bir thread'in kendi kendisine join() çağırmasının deadlock oluşturacağını ve RuntimeError ile reddedildiğini doğrular. Dolayısıyla self-stop dalında join'i atlamak doğru; eksik olan, thread sonlanırken oturum temizliğinin garanti edilmesiydi.
+- Çözüm: Oturum temizliği tek bir _clear_session_state() metoduna alındı. Normal stop() thread'i bekledikten sonra bu metodu çağırır; _run() finally bloğu da stop isteği varsa aynı temizliği yapar. Böylece worker kendi içinden stop çağırdığında da thread sonlanırken eski snapshot, cihaz kayıtları, interface bağlamı ve uyarılar silinir.
+- Regresyon testi: Snapshot listener'ı worker thread içinden stop çağırır; test thread'in tamamlanmasını bekler, session state'in temizlendiğini doğrular ve ardından yeniden başlatıp eski cihazların taşınmadığını kontrol eder.
+- Resmî kaynak:
+  - https://docs.python.org/3/library/threading.html
+- Değişen dosyalar: network/monitoring.py, tests/test_monitoring_controller.py
+- Commit: 084295bfe45e0f393b5cbab8b0dfe9c19970f56a.
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48017323217 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
+- Sınır: Self-stop ve restart temizliği doğrulandı; tüm hata toparlama, queue overrun ve pencere kapanışı senaryoları hâlâ Aşama 1 kapsamındadır.
