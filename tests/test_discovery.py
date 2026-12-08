@@ -69,3 +69,80 @@ def test_ipv4_plan_rejects_invalid_or_wrong_family_gateway():
 def test_ipv4_plan_requires_positive_target_limit():
     with pytest.raises(ValueError):
         plan_ipv4_discovery("192.0.2.10", 24, max_targets=0)
+
+
+from network.discovery import (
+    ProbeSummary,
+    build_echo_request,
+    parse_echo_reply,
+    probe_ipv4_targets,
+)
+
+
+def test_echo_request_contains_supported_type_and_sequence():
+    import struct
+
+    packet = build_echo_request(513)
+    assert struct.unpack("!BBHHH", packet) == (8, 0, 0, 0, 513)
+
+
+def test_echo_reply_requires_type_code_sequence_and_source_match():
+    import struct
+
+    reply = struct.pack("!BBHHH", 0, 0, 0, 123, 7)
+    outstanding = {7: "192.0.2.7"}
+    assert parse_echo_reply(reply, "192.0.2.7", outstanding) == "192.0.2.7"
+    assert parse_echo_reply(reply, "192.0.2.8", outstanding) is None
+    assert parse_echo_reply(struct.pack("!BBHHH", 3, 1, 0, 123, 7), "192.0.2.7", outstanding) is None
+    assert parse_echo_reply(reply[:5], "192.0.2.7", outstanding) is None
+    assert parse_echo_reply(reply, "not-an-ip", outstanding) is None
+
+
+def test_probe_engine_correlates_echo_reply_without_raw_socket():
+    import struct
+    import threading
+
+    class FakeSocket:
+        def __init__(self):
+            self.replies = []
+            self.closed = False
+
+        def sendto(self, packet, address):
+            _kind, _code, _checksum, _identifier, sequence = struct.unpack("!BBHHH", packet)
+            reply = struct.pack("!BBHHH", 0, 0, 0, 99, sequence)
+            self.replies.append((reply, (address[0], 0)))
+
+        def recvfrom(self, _size):
+            if not self.replies:
+                raise BlockingIOError
+            return self.replies.pop(0)
+
+        def close(self):
+            self.closed = True
+
+    fake_socket = FakeSocket()
+    def fake_select(readers, _writers, _errors, _timeout):
+        return (readers if fake_socket.replies else [], [], [])
+
+    result = probe_ipv4_targets(
+        "192.0.2.1",
+        ["192.0.2.2", "192.0.2.3"],
+        timeout=0.2,
+        max_in_flight=2,
+        probes_per_second=1000,
+        socket_factory=lambda _local: fake_socket,
+        select_fn=fake_select,
+    )
+
+    assert result == ProbeSummary(
+        responsive=("192.0.2.2", "192.0.2.3"),
+        attempted=2,
+    )
+    assert fake_socket.closed
+
+
+def test_probe_engine_rejects_invalid_limits_before_opening_socket():
+    import pytest
+
+    with pytest.raises(ValueError):
+        probe_ipv4_targets("192.0.2.1", ["192.0.2.2"], timeout=0)
