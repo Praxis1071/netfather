@@ -494,7 +494,7 @@ class MonitoringController:
                 )
                 self._records[key] = record
         record.addresses.add(address)
-        if record.state == "UNKNOWN":
+        if record.state in {"UNKNOWN", "FAILED"}:
             record.state = "ICMP_ECHO_REPLY"
         record.last_seen_monotonic = now
         record.last_seen = datetime.now(timezone.utc)

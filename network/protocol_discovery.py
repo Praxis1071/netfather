@@ -284,16 +284,14 @@ def discover_mdns_ipv4(
 
 def build_ssdp_search() -> bytes:
     return (
-        "M-SEARCH * HTTP/1.1\\r\\n"
-        "HOST: 239.255.255.250:1900\\r\\n"
-        'MAN: "ssdp:discover"\\r\\n'
-        "MX: 1\\r\\n"
-        "ST: ssdp:all\\r\\n"
-        "USER-AGENT: NetFather/0.1 UPnP/1.1\\r\\n"
-        "\\r\\n"
+        "M-SEARCH * HTTP/1.1\r\n"
+        "HOST: 239.255.255.250:1900\r\n"
+        'MAN: "ssdp:discover"\r\n'
+        "MX: 1\r\n"
+        "ST: ssdp:all\r\n"
+        "USER-AGENT: NetFather/0.1 UPnP/1.1\r\n"
+        "\r\n"
     ).encode("ascii")
-
-
 def parse_ssdp_response(
     packet: bytes,
     source_ip: str,

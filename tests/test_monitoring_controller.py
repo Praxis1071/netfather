@@ -947,3 +947,26 @@ def test_discovery_results_from_previous_network_context_are_ignored():
     controller._drain_discovery_results()
 
     assert controller._records == {}
+
+
+def test_successful_active_probe_overrides_stale_failed_neighbor_evidence():
+    from network.rtnetlink import NUD_FAILED
+
+    controller = MonitoringController(offline_after_seconds=45)
+    controller._active_interface = "wlan0"
+    controller._active_interface_index = 3
+    controller._apply_neighbor(
+        NeighborInfo(
+            AF_INET, 3, "wlan0", "192.168.1.20",
+            "aa:bb:cc:dd:ee:01", NUD_FAILED, "FAILED", False,
+        ),
+        now=10.0,
+    )
+    assert next(iter(controller._records.values())).status == "offline"
+
+    controller._apply_probe_result("192.168.1.20", now=11.0)
+    controller._age_records(now=56.0)
+
+    record = next(iter(controller._records.values()))
+    assert record.status == "unknown"
+    assert record.state == "ICMP_ECHO_REPLY"

@@ -1,0 +1,126 @@
+import ipaddress
+import struct
+
+import pytest
+
+from network.protocol_discovery import (
+    MDNS_META_SERVICE,
+    ServiceDiscoverySummary,
+    build_mdns_query,
+    build_ssdp_search,
+    decode_dns_name,
+    discover_ipv4_services,
+    parse_mdns_response,
+    parse_ssdp_response,
+)
+
+
+def _dns_name(name):
+    labels = name.split(".")
+    return b"".join(bytes((len(label),)) + label.encode("ascii") for label in labels) + b"\0"
+
+
+def test_mdns_query_uses_unicast_response_bit_and_dns_sd_meta_query():
+    query = build_mdns_query([(MDNS_META_SERVICE, 12)])
+
+    _identifier, flags, questions, _answers, _authority, _additional = struct.unpack(
+        "!HHHHHH", query[:12]
+    )
+    name, offset = decode_dns_name(query, 12)
+    record_type, record_class = struct.unpack_from("!HH", query, offset)
+
+    assert flags == 0
+    assert questions == 1
+    assert name == MDNS_META_SERVICE
+    assert record_type == 12
+    assert record_class == 0x8001
+
+
+def test_mdns_parser_extracts_a_and_aaaa_records():
+    name = _dns_name("host.local")
+    question = name + struct.pack("!HH", 255, 1)
+    a_record = (
+        b"\xc0\x0c" + struct.pack("!HHIH", 1, 1, 120, 4)
+        + bytes((192, 0, 2, 50))
+    )
+    ipv6 = ipaddress.IPv6Address("fe80::50").packed
+    aaaa_record = (
+        b"\xc0\x0c" + struct.pack("!HHIH", 28, 1, 120, 16) + ipv6
+    )
+    packet = (
+        struct.pack("!HHHHHH", 0, 0x8400, 1, 2, 0, 0)
+        + question + a_record + aaaa_record
+    )
+
+    result = parse_mdns_response(packet)
+
+    assert result.addresses == ("192.0.2.50", "fe80::50")
+
+
+def test_mdns_parser_extracts_dns_sd_service_type_ptr():
+    name = _dns_name(MDNS_META_SERVICE)
+    target = _dns_name("_ipp._tcp.local")
+    question = name + struct.pack("!HH", 12, 1)
+    ptr_record = (
+        b"\xc0\x0c" + struct.pack("!HHIH", 12, 1, 120, len(target)) + target
+    )
+    packet = struct.pack("!HHHHHH", 0, 0x8400, 1, 1, 0, 0) + question + ptr_record
+
+    result = parse_mdns_response(packet)
+
+    assert result.service_types == ("_ipp._tcp.local",)
+
+
+def test_dns_name_decoder_handles_compression_and_rejects_pointer_loops():
+    encoded = _dns_name("printer.local")
+    packet = encoded + b"\xc0\x00"
+
+    name, next_offset = decode_dns_name(packet, len(encoded))
+
+    assert name == "printer.local"
+    assert next_offset == len(packet)
+    with pytest.raises(ValueError):
+        decode_dns_name(b"\xc0\x00", 0)
+
+
+def test_ssdp_search_is_a_well_formed_msearch_request():
+    request = build_ssdp_search()
+
+    assert request.startswith(b"M-SEARCH * HTTP/1.1\r\n")
+    assert b'MAN: "ssdp:discover"\r\n' in request
+    assert b"ST: ssdp:all\r\n" in request
+    assert request.endswith(b"\r\n\r\n")
+
+
+def test_ssdp_parser_accepts_only_valid_responses_from_local_subnet():
+    network = ipaddress.ip_network("192.168.1.0/24")
+    response = (
+        b"HTTP/1.1 200 OK\r\n"
+        b"ST: upnp:rootdevice\r\n"
+        b"USN: uuid:device-1::upnp:rootdevice\r\n"
+        b"LOCATION: http://192.168.1.20:80/device.xml\r\n\r\n"
+    )
+
+    assert parse_ssdp_response(response, "192.168.1.20", network) == "192.168.1.20"
+    assert parse_ssdp_response(response, "192.168.2.20", network) is None
+    assert parse_ssdp_response(b"HTTP/1.1 404 Not Found\r\n\r\n", "192.168.1.20", network) is None
+
+
+def test_mdns_and_ssdp_discovery_are_isolated_when_one_protocol_fails():
+    def mdns(_local, _prefix, *, stop_event):
+        return ("192.168.1.20",)
+
+    def ssdp(_local, _prefix, *, stop_event):
+        raise OSError("multicast blocked")
+
+    result = discover_ipv4_services(
+        "192.168.1.10",
+        24,
+        mdns_discover=mdns,
+        ssdp_discover=ssdp,
+    )
+
+    assert result == ServiceDiscoverySummary(
+        addresses=("192.168.1.20",),
+        warnings=("SSDP discovery unavailable: multicast blocked",),
+    )
