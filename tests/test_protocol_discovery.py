@@ -172,6 +172,8 @@ def test_ipv6_service_discovery_reports_addresses_and_isolates_errors():
         "fe80::10",
         7,
         mdns_discover=lambda _local, _index, *, stop_event: ("fe80::20", "192.168.1.20"),
+        ssdp_discover=lambda *_args, **_kwargs: (),
+        ws_discover=lambda *_args, **_kwargs: (),
     )
     assert result == ServiceDiscoverySummary(
         addresses=("fe80::20", "192.168.1.20")
@@ -181,6 +183,8 @@ def test_ipv6_service_discovery_reports_addresses_and_isolates_errors():
         "fe80::10",
         7,
         mdns_discover=lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("blocked")),
+        ssdp_discover=lambda *_args, **_kwargs: (),
+        ws_discover=lambda *_args, **_kwargs: (),
     )
     assert unavailable.warnings == ("IPv6 mDNS discovery unavailable: blocked",)
 
@@ -234,6 +238,13 @@ def test_ipv6_mdns_uses_multicast_scope_and_rejects_other_interfaces(
             self.closed = True
 
     fake = FakeSocket()
+    if discovery is discover_ws_discovery_ipv6:
+        from network import protocol_discovery
+        monkeypatch.setattr(
+            protocol_discovery,
+            "build_ws_discovery_probe",
+            lambda: (b"probe", "urn:uuid:netfather-test"),
+        )
 
     def fake_select(readers, _writers, _errors, wait):
         if readers[0].queue:
@@ -266,7 +277,7 @@ def test_ipv6_mdns_uses_multicast_scope_and_rejects_other_interfaces(
 )
 @pytest.mark.parametrize(("ingress_index", "expected"), [(7, True), (8, False)])
 def test_ipv6_multicast_discovery_is_scoped_to_selected_interface(
-    discovery, port, destination, ingress_index, expected
+    discovery, port, destination, ingress_index, expected, monkeypatch
 ):
     import socket
     import time
