@@ -77,7 +77,8 @@ Mevcut pasif keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. 
 - [x] **IPv6 aktif keşif:** NDP cache/event gözlemiyle birlikte link-local ICMPv6 Echo all-nodes multicast (ff02::1) uygulanır; yanıt sıra numarası ve ingress interface index ile doğrulanır. IPv6 prefix brute-force yapılmaz.
 - [x] **Protokol tabanlı keşif:** mDNS/DNS-SD IPv4 ve IPv6 üzerinde; SSDP/UPnP ve WS-Discovery IPv4 üzerinde uygulanır. Yalnızca kendini ilan eden servis/cihazlar bulunur; TCP/UDP port taraması yapılmaz.
 - [ ] **IPv6 protokol kapsamını genişlet:** ihtiyaç ve gerçek ağ testleri doğrularsa SSDP/UPnP ve WS-Discovery IPv6 multicast desteğini ekle.
-- [ ] **Cihaz adı/servis zenginleştirmesi:** mDNS/SSDP kayıtlarından hostname ve sınırlı cihaz açıklamasını güvenilir IP kaydıyla eşleştir; belirsiz eşleşmeyi cihaz kimliği gibi sunma.
+- [x] **mDNS hostname zenginleştirmesi:** A/AAAA kayıtlarının owner adı IP ile eşleştirilir; hostname keşif işçisinden controller'a, cihaz modeline ve harita detaylarına taşınır. Belirsiz IP eşleşmesinde isim uygulanmaz.
+- [ ] **SSDP/WS-Discovery cihaz metadata'sı:** USN, SERVER, ST, WSD Types/XAddrs gibi ilan edilmiş metadata'yı sınırlı ve güvenli biçimde göster; uzak URL'leri otomatik fetch etme ve metadata'yı kalıcı cihaz kimliği sayma.
 - [ ] **Gerçek ağ doğrulaması:** ping kapalı cihaz, ICMP filtreleyen cihaz, uyuyan cihaz, DHCP değişimi, Wi-Fi roaming ve Flatpak sandbox senaryolarını gerçek hostta dene.
 
 **Tamamlanma ölçütü:** Gerçek ağ senaryoları belgelenmiş ve test edilmiş; durum semantiği yanlış kesinlik üretmiyor; keşif sınırları kullanıcıya açık.
@@ -180,11 +181,12 @@ Mevcut pasif keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. 
 
 ## 7. Güncel durum — 2026-12-08
 
-- Keşif kodunun doğrulanan commit'i: 9da17b7dcc219c353634b5057fdb965815c907e1.
-- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48070606524.
-- Python 3.12, 3.13 ve 3.14: her birinde 150 passed, 4 skipped.
+- Keşif kodunun doğrulanan commit'i: 2349230faf979d4a28bc10268fc1ca1a7e243643.
+- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48072250453.
+- Python 3.12, 3.13 ve 3.14: her birinde 153 passed, 4 skipped.
 - Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox smoke testleri başarılı. README keşif kapsamı ve gerçek ağ sınırlamalarıyla güncellendi.
 - IPv6 SSDP/UPnP ve WS-Discovery için arayüz kapsamı, hop-limit, yanıt korelasyonu ve parser regresyon testleri eklendi.
+- mDNS A/AAAA kayıtlarından IP-hostname eşleştirmesi çıkarılır; hostname sadece aynı arayüzdeki tekil cihaz kaydına uygulanır. Topoloji etiketi ve detay paneli hostname'i kullanır; `.local` soneki görsel etiketten kaldırılır.
 - Rtnetlink link/address/route/neighbor gözlemi ve mevcut cihaz kimliği/presence düzeltmeleri korunuyor.
 - IPv4 aktif keşif: on-link subnet planlayıcısı, 4096 hedef sınırı, 64 probe/saniye, 64 eşzamanlı istek ve 0.8 saniye yanıt süresi.
 - ICMPv4 ve ICMPv6 için ayrıcalıksız Linux ping datagram socket'leri runtime'da deneniyor; raw socket, root veya pkexec gerekmiyor. Yetki/socket yoksa aktif probe başarısızlığı uyarı olarak raporlanıyor ve pasif gözlem sürüyor.

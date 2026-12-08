@@ -4,7 +4,7 @@ NetFather is a read-only Linux desktop app for live monitoring of devices visibl
 
 The gateway is shown at the center of a simple, animated network map, with observed devices around it. NetFather does not scan ports, capture traffic, block devices or change network settings.
 
-> **Discovery note:** Starting Live Monitor combines Linux rtnetlink ARP/NDP neighbor observation with bounded IPv4 ICMP probing, link-local IPv6 ICMPv6 multicast, mDNS/DNS-SD over IPv4 and IPv6, plus SSDP/UPnP and WS-Discovery over both IPv4 and IPv6. It does not use raw sockets, require root, or scan ports. Devices that suppress ICMP/multicast or do not advertise services can still remain undiscovered; a timeout alone never means a device is offline.
+> **Discovery note:** Starting Live Monitor combines Linux rtnetlink ARP/NDP neighbor observation with bounded IPv4 ICMP probing, link-local IPv6 ICMPv6 multicast, mDNS/DNS-SD over IPv4 and IPv6, plus SSDP/UPnP and WS-Discovery over both IPv4 and IPv6. It does not use raw sockets, require root, or scan ports. mDNS A/AAAA records can also provide a local hostname for a uniquely matched device. Devices that suppress ICMP/multicast or do not advertise services can still remain undiscovered; a timeout alone never means a device is offline.
 
 ## Requirements
 
