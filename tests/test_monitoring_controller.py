@@ -733,3 +733,16 @@ def test_controller_ignores_lladdr_missing_update_with_ambiguous_identity():
     }
     assert after == before
 
+
+
+def test_address_change_events_request_network_reconciliation():
+    from network.rtnetlink import NetlinkMessage, RTM_NEWADDR, RTM_DELADDR
+
+    controller = MonitoringController()
+
+    for message_type in (RTM_NEWADDR, RTM_DELADDR):
+        controller._refresh.clear()
+        controller._handle_event(
+            NetlinkMessage(16, message_type, 0, 0, 0, b"")
+        )
+        assert controller._refresh.is_set()
