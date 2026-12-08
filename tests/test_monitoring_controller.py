@@ -755,3 +755,35 @@ def test_link_address_and_route_events_request_network_reconciliation():
             NetlinkMessage(16, message_type, 0, 0, 0, b"")
         )
         assert controller._refresh.is_set()
+
+def test_event_socket_factory_failure_keeps_periodic_monitoring_active():
+    snapshots = queue.Queue()
+    calls = []
+
+    class FakeClient:
+        def get_snapshot(self):
+            calls.append(1)
+            return NetlinkSnapshot()
+
+    def broken_event_socket_factory():
+        raise OSError(errno.EMFILE, "too many open files")
+
+    controller = MonitoringController(
+        interval_seconds=0.01,
+        client_factory=FakeClient,
+        event_socket_factory=broken_event_socket_factory,
+        on_snapshot=snapshots.put,
+    )
+    controller.start()
+    try:
+        first = snapshots.get(timeout=2)
+        second = snapshots.get(timeout=2)
+
+        assert len(calls) >= 2
+        assert first.event_monitoring is False
+        assert second.event_monitoring is False
+        assert "Kernel event subscription unavailable" in second.warnings[0]
+        assert "too many open files" in second.warnings[0]
+        assert controller.running
+    finally:
+        controller.stop()
