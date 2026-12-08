@@ -101,16 +101,47 @@ def test_controller_does_not_mix_records_across_network_contexts():
 
 
 def test_controller_preserves_presence_across_dhcp_change_in_same_subnet():
-    controller = MonitoringController()
-    first = controller._context_for(
-        NetworkStatus(interface="wlan0", local_ip="192.168.1.10",
-                      gateway="192.168.1.1", prefix_length=24)
+    first = NetlinkSnapshot(
+        links=(LinkInfo(3, "wlan0", 1, 1, True),),
+        addresses=(AddressInfo(AF_INET, 3, "wlan0", "192.168.1.10", 24, 0),),
+        routes=(RouteInfo(
+            AF_INET, 3, "wlan0", "0.0.0.0/0", "192.168.1.1",
+            None, 0, 254, 10, True,
+        ),),
+        neighbors=(NeighborInfo(
+            AF_INET, 3, "wlan0", "192.168.1.20",
+            "aa:bb:cc:dd:ee:01", NUD_REACHABLE, "REACHABLE", False,
+        ),),
     )
-    second = controller._context_for(
-        NetworkStatus(interface="wlan0", local_ip="192.168.1.99",
-                      gateway="192.168.1.1", prefix_length=24)
+    # A DHCP address renewal changes the host address but leaves the
+    # interface, subnet and gateway unchanged. The next dump need not contain
+    # every neighbor that was present in the preceding dump.
+    second = NetlinkSnapshot(
+        links=(LinkInfo(3, "wlan0", 1, 1, True),),
+        addresses=(AddressInfo(AF_INET, 3, "wlan0", "192.168.1.99", 24, 0),),
+        routes=(RouteInfo(
+            AF_INET, 3, "wlan0", "0.0.0.0/0", "192.168.1.1",
+            None, 0, 254, 10, True,
+        ),),
     )
-    assert first == second
+    snapshots = iter((first, second))
+
+    class FakeClient:
+        def get_snapshot(self):
+            return next(snapshots)
+
+    controller = MonitoringController(client_factory=FakeClient)
+    controller._reconcile()
+    previous_record = next(iter(controller._records.values()))
+
+    controller._reconcile()
+
+    assert controller.snapshot.network.local_ip == "192.168.1.99"
+    assert len(controller._records) == 1
+    record = next(iter(controller._records.values()))
+    assert record is previous_record
+    assert record.addresses == {"192.168.1.20"}
+    assert record.status == "online"
 
 
 def test_reconcile_resets_device_records_when_interface_index_changes():
