@@ -169,10 +169,10 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit (bu kayıt öncesi): 566629d14db425c0df8748e9418b5267eb05c013.
-- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48027840555.
-- Python 3.12, 3.13 ve 3.14: her birinde 101 passed, 4 skipped.
-- Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox NETLINK_ROUTE smoke testleri başarılı.
+- Güncel main commit (bu kayıt öncesi): bbef2b804f1c6583f5400108ad7f5a33d2f1ca83.
+- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48029112294.
+- Python 3.12, 3.13 ve 3.14: her birinde 102 passed, 4 skipped.
+- Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox NETLINK_ROUTE/controller lifecycle smoke testleri başarılı.
 - Rtnetlink adres parser'ı genişletilmiş IFA_FLAGS alanını koruyor; geçici/DAD başarısız IPv6 adresleri kullanılabilir adres seçiminden çıkarılıyor.
 - Deprecated IPv6 adresi tek aday değilse, adres seçimi deprecated olmayan adrese öncelik veriyor.
 - Neighbor kimliği, MAC bilgisinin sonradan gelmesi veya geçici olarak eksik olması durumunda mevcut IP kaydıyla eşleştiriliyor; MAC değiştiğinde aynı IP eski kayıttan ayrılıyor ve belirsiz lladdr'siz olaylarda kimlik tahmini yapılmıyor.
@@ -424,17 +424,6 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Python 3.12/3.13/3.14 testlerinin her birinde 100 passed, 4 skipped; sistem Python entry-point, GTK4 ve Flatpak build/sandbox işleri de başarılı.
 - Sınır: Bu, simüle edilmiş NetlinkMessage üzerinde event-dispatch regresyon testidir; gerçek DHCP veya Wi-Fi roaming testi değildir.
 
-### On altıncı geliştirme kaydı — tüm ağ bağlamı değişim bildirimleri
-
-- Önceki adres olayı testinin kapsamı RTM_NEWADDR/RTM_DELADDR ile sınırlıydı. Controller'ın ağ bağlamını etkileyebilecek altı rtnetlink olayının tamamı için refresh isteği üretmesi gerektiği doğrulamasını genişlettim: RTM_NEWLINK, RTM_DELLINK, RTM_NEWADDR, RTM_DELADDR, RTM_NEWROUTE, RTM_DELROUTE.
-- Teknik dayanak: Linux UAPI bu olay ailelerini link, adres ve route değişiklikleri olarak tanımlar. RTM_NEWLINK/RTM_DELLINK arayüz yaşam döngüsü; RTM_NEWROUTE/RTM_DELROUTE varsayılan yol değişiklikleri gibi durumlar için yeniden snapshot alınmasını sağlar.
-- Kaynak: https://github.com/torvalds/linux/blob/master/include/uapi/linux/rtnetlink.h
-- Değişen dosya: tests/test_monitoring_controller.py.
-- Test commit'i: 566629d14db425c0df8748e9418b5267eb05c013.
-- CI: https://github.com/Praxis1071/netfather/actions/runs/48027840555 — bu kayıt yazılırken beklemede; başarılı olduğu henüz iddia edilmemektedir.
-- Sınır: Simüle edilmiş event dispatch testi; gerçek interface unplug/replug veya Wi-Fi roaming doğrulaması değildir.
-
-
 ### On yedinci geliştirme kaydı — link, address ve route olaylarının tamamı
 
 - Önceki RTM_NEWADDR/RTM_DELADDR testi genişletildi. Controller'ın RTM_NEWLINK, RTM_DELLINK, RTM_NEWADDR, RTM_DELADDR, RTM_NEWROUTE ve RTM_DELROUTE olaylarının her birinde yeniden snapshot isteği üretmesi doğrulandı.
@@ -452,5 +441,22 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Test, controller'ın gerçek kernel snapshot'ı yayımlamasını, event subscription'ı aktif tutmasını, ardından temiz biçimde stop olmasını ve worker thread/snapshot kaynaklarını bırakmasını doğrular.
 - Değişen dosya: .github/workflows/ci.yml.
 - Commit: 03c8ad07c9c461cea71902f70d302e05ccd9ab03.
-- CI: https://github.com/Praxis1071/netfather/actions/runs/48028203245 — bu kayıt sırasında beklemede; sonuç alınmadan başarılı sayılmayacak.
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48028203245 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak build/sandbox işleri başarılı.
 - Sınır: Bu, GitHub Actions Ubuntu 24.04 Flatpak sandbox'ında gerçek kernel testi. Kullanıcının CachyOS makinesinde Ethernet/Wi-Fi, DHCP lease yenileme veya AP roaming testi yerine geçmez.
+
+### On dokuzuncu geliştirme kaydı — event socket oluşturma ve kapatma hatalarında lifecycle dayanıklılığı
+
+- Kod incelemesi: MonitoringController._run(), event_socket_factory() çağrısını try/finally bloğunun dışında yapıyordu. Soket nesnesinin oluşturulması OSError üretirse worker thread beklenmedik biçimde sonlanıyor, ilk snapshot yayımlanmıyor ve periyodik snapshot fallback'i devreye giremiyordu. Ayrıca stop(), receive hata yolu ve worker finally temizliği sırasında close() çağrısının OSError üretmesi sonraki cleanup adımlarını kesebiliyordu.
+- Araştırma: Python threading belgeleri, worker target'ından kaçan istisnaların thread'i sonlandırdığını ve threading.excepthook tarafından işlendiğini açıklar. Python socket belgeleri socket oluşturma ve işletim sistemi kaynaklarına erişimin OSError üretebildiğini belirtir. Bu nedenle socket construction/open/close hata yolları controller lifecycle'ında ele alınmalıdır.
+- Çözüm: Event socket factory çağrısı, open işlemiyle aynı hata yakalama sınırına alındı. Factory veya open OSError üretirse controller uyarı yayımlayıp periyodik snapshot modunda çalışmaya devam eder. Kısmen oluşturulmuş socket güvenli biçimde kapatılır. Ortak close helper'ı OSError'ı loglayıp stop/final cleanup akışının devam etmesini sağlar.
+- Regresyon testleri: event socket factory EMFILE/OSError ürettiğinde iki ardışık snapshot'ın yayımlanması ve controller'ın çalışır kalması; close() EBADF/OSError ürettiğinde stop işleminin tamamlanması, worker'ın sonlanması ve snapshot kaynaklarının temizlenmesi.
+- Değişen dosyalar: network/monitoring.py, tests/test_monitoring_controller.py.
+- Kod commit'leri: c36c669d2509a59a0a57953d068e5c303e7dd63f, c3775702900d0b2f4c47329ca3c6d3166059d682.
+- Test commit'leri: 41a5cf5aaf5a520423e9596f42d5ecd93cb779d1, bbef2b804f1c6583f5400108ad7f5a33d2f1ca83.
+- Araştırma kaynakları:
+  - https://docs.python.org/3/library/threading.html
+  - https://docs.python.org/3/library/socket.html
+  - https://man7.org/linux/man-pages/man7/rtnetlink.7.html
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48029112294.
+- Python 3.12/3.13/3.14 testlerinin her birinde 102 passed, 4 skipped; sistem Python entry-point, GTK4, Flatpak build ve gerçek kernel sandbox lifecycle smoke testleri başarılı.
+- Sınır: Bu testler soket oluşturma/kapatma hata yollarını kontrollü OSError ile simüle eder. CachyOS host üzerinde gerçek descriptor exhaustion veya gerçek ağ arayüzü geçişi testi değildir.
