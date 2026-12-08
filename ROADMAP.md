@@ -169,13 +169,13 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: 1636c12c44f2337e6734d5540ddf47c9f804a868.
-- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48022788537.
-- Python 3.12, 3.13 ve 3.14: her birinde 94 passed, 4 skipped.
+- Güncel main commit: 6f87a3d3e0aee7d275a4a7d9d6dc96d5e9f950fb.
+- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48023751364.
+- Python 3.12, 3.13 ve 3.14: her birinde 96 passed, 4 skipped.
 - Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox NETLINK_ROUTE smoke testleri başarılı.
 - Rtnetlink adres parser'ı genişletilmiş IFA_FLAGS alanını koruyor; geçici/DAD başarısız IPv6 adresleri kullanılabilir adres seçiminden çıkarılıyor.
 - Deprecated IPv6 adresi tek aday değilse, adres seçimi deprecated olmayan adrese öncelik veriyor.
-- Neighbor kimliği, MAC bilgisinin sonradan gelmesi veya geçici olarak eksik olması durumunda mevcut IP kaydıyla eşleştiriliyor; MAC anahtarlı kayıtlar gereksiz yere çoğaltılmıyor.
+- Neighbor kimliği, MAC bilgisinin sonradan gelmesi veya geçici olarak eksik olması durumunda mevcut IP kaydıyla eşleştiriliyor; MAC değiştiğinde aynı IP eski kayıttan ayrılıyor ve belirsiz lladdr'siz olaylarda kimlik tahmini yapılmıyor.
 - Aşama 2 kod tarafında adres seçimi ve neighbor kimliği için ilk düzeltmeler/testler tamamlandı; gerçek host testleri henüz yapılmadı.
 
 **Sıradaki öncelik:** Aşama 2'de gerçek CachyOS/Arch host üzerinde Ethernet/Wi-Fi, IPv4/IPv6, DHCP ve interface değişimi doğrulaması. Bu testler mock/CI ile tamamlanmış sayılmayacak.
@@ -337,3 +337,23 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48022788537 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak build/sandbox işleri başarılı.
 - Her Python sürümünde test özeti: 94 passed, 4 skipped.
 - Sınır: Bu eşleştirme yalnızca aynı interface + IP için tekil aday bulunduğunda güvenlidir. MAC randomization, aynı IP'nin birden fazla neighbor kimliğinde görünmesi ve gerçek Ethernet/Wi-Fi geçişleri için host doğrulaması hâlâ gereklidir.
+
+
+### On birinci geliştirme kaydı — değişen MAC eşlemesinde eski IP sahipliğinin ayrılması
+
+- Kod incelemesi: Önceki düzeltme IP-only kaydın MAC kimliğine yükseltilmesini ve lladdr eksik güncellemelerin tekil mevcut kimliğe bağlanmasını sağlıyordu. Ancak aynı interface + IP daha sonra farklı bir MAC ile bildirilirse eski MAC kaydı aynı IP'yi tutmaya devam edebiliyordu. Bu, canlı listede aynı IP'yi iki cihaz kaydına bağlayabilir. Bir IP için birden fazla olası geçmiş kayıt varsa lladdr eksik event'in hangisine ait olduğu güvenle çıkarılamaz.
+- Araştırma: Linux IPv4 ARP ve IPv6 NDP neighbor tabloları ağ adresi anahtarı ve arayüz bağlamında neighbor eşlemesi tutar; MAC değişimi fiziksel cihazın kalıcı kimliğinin kanıtı değildir. RFC 9724, MAC adreslerinin per-device, per-boot, per-network, per-period veya per-session değişebildiğini açıklar. RFC 9797, MAC randomization'ın ağ durumu ve cihaz tanımlama üzerinde etkilerini inceler. Bu nedenle NetFather farklı MAC adreslerini otomatik olarak aynı fiziksel cihaz saymamalıdır.
+- Çözüm: Aynı interface + IP yeni bir MAC ile görülürse IP önceki MAC kaydından ayrılır; eski kaydın başka adresleri varsa korunur, adresi kalmadıysa boş cihaz kaydı kaldırılır. MAC'siz olay bir IP için birden fazla kayıtla eşleşirse event kimlik ataması yapılmadan bırakılır.
+- Regresyon testleri: IP'nin yeni MAC'e taşınması sırasında iki MAC kimliğinin birleştirilmemesi ve önceki cihazın diğer IP adresinin korunması; çakışan geçmiş kimliklerde MAC'siz event'in yeni/yanlış cihaz kaydı üretmemesi.
+- Değişen dosyalar: network/monitoring.py, tests/test_monitoring_controller.py.
+- Kod commit'i: 4b1445860042a4d55846437d9d69ff3d7940101e.
+- Test commit'i: 6f87a3d3e0aee7d275a4a7d9d6dc96d5e9f950fb.
+- Araştırma kaynakları:
+  - https://www.rfc-editor.org/rfc/rfc9724.html
+  - https://www.rfc-editor.org/rfc/rfc9797.html
+  - https://github.com/torvalds/linux/blob/master/net/ipv4/arp.c
+  - https://github.com/torvalds/linux/blob/master/net/ipv6/ndisc.c
+  - https://github.com/torvalds/linux/blob/master/net/core/neighbour.c
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48023751364 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak build/sandbox işleri başarılı.
+- Her Python sürümünde test özeti: 96 passed, 4 skipped.
+- Sınır: MAC değişiminin aynı fiziksel cihazdan mı yoksa IP'yi devralan başka cihazdan mı kaynaklandığı yalnızca neighbor tablosundan belirlenemez. Uygulama bu iki MAC kimliğini birleştirmez; gerçek Wi-Fi roaming, DHCP ve host geçiş testleri hâlâ gereklidir.
