@@ -113,6 +113,51 @@ def test_controller_preserves_presence_across_dhcp_change_in_same_subnet():
     assert first == second
 
 
+def test_reconcile_resets_device_records_when_interface_index_changes():
+    first = NetlinkSnapshot(
+        links=(LinkInfo(3, "wlan0", 1, 1, True),),
+        addresses=(AddressInfo(AF_INET, 3, "wlan0", "192.168.1.10", 24, 0),),
+        routes=(RouteInfo(
+            AF_INET, 3, "wlan0", "0.0.0.0/0", "192.168.1.1",
+            None, 0, 254, 10, True,
+        ),),
+        neighbors=(NeighborInfo(
+            AF_INET, 3, "wlan0", "192.168.1.20",
+            "aa:bb:cc:dd:ee:01", NUD_REACHABLE, "REACHABLE", False,
+        ),),
+    )
+    second = NetlinkSnapshot(
+        links=(LinkInfo(7, "wlan0", 1, 1, True),),
+        addresses=(AddressInfo(AF_INET, 7, "wlan0", "192.168.1.10", 24, 0),),
+        routes=(RouteInfo(
+            AF_INET, 7, "wlan0", "0.0.0.0/0", "192.168.1.1",
+            None, 0, 254, 10, True,
+        ),),
+        neighbors=(NeighborInfo(
+            AF_INET, 7, "wlan0", "192.168.1.20",
+            "aa:bb:cc:dd:ee:01", NUD_REACHABLE, "REACHABLE", False,
+        ),),
+    )
+    snapshots = iter((first, second))
+
+    class FakeClient:
+        def get_snapshot(self):
+            return next(snapshots)
+
+    controller = MonitoringController(client_factory=FakeClient)
+    controller._reconcile()
+    assert len(controller._records) == 1
+    assert next(iter(controller._records.values())).interface_index == 3
+
+    controller._reconcile()
+
+    assert controller._active_interface_index == 7
+    assert len(controller._records) == 1
+    record = next(iter(controller._records.values()))
+    assert record.interface_index == 7
+    assert record.addresses == {"192.168.1.20"}
+
+
 def test_controller_start_stop_owns_event_socket_and_publishes_snapshot():
     opened = threading.Event()
     closed = threading.Event()
@@ -294,6 +339,7 @@ def test_neighbor_event_resolves_interface_name_before_filtering():
 
     controller = MonitoringController()
     controller._active_interface = "wlan0"
+    controller._active_interface_index = 3
     controller._interface_names = {3: "wlan0"}
     fixed = __import__("struct").pack("=BBHiHBB", AF_INET, 0, 0, 3,
                                        NUD_REACHABLE, 0, 0)
@@ -307,6 +353,10 @@ def test_neighbor_event_resolves_interface_name_before_filtering():
 
     assert len(controller._records) == 1
     assert next(iter(controller._records.values())).interface == "wlan0"
+
+    controller._active_interface_index = 4
+    controller._handle_event(message)
+    assert len(controller._records) == 1
 
 
 def test_deleted_neighbor_becomes_unknown_not_offline_after_grace():
