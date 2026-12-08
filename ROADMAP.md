@@ -50,7 +50,7 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 - [x] GTK entegrasyon testindeki tekrarlanan D-Bus application ID çakışmasını gider.
 - [x] CI'ın bütün Python, GTK ve Flatpak işlerini başarılı hale getir.
-- [ ] MonitoringController start/stop/restart ve hata toparlama davranışlarını doğrula.
+- [x] MonitoringController start/stop/restart ve hata toparlama davranışlarını doğrula.
 - [x] Event socket kopması, queue overrun, eksik/başarısız dump ve yeniden senkronizasyon senaryolarını test et.
 - [ ] Pencere kapatma ve izlemeyi durdurma sırasında thread, socket, GLib kaynağı ve callback temizliğini doğrula.
 - [ ] Testlerin birbirinden bağımsız ve tekrarlanabilir olmasını sağla.
@@ -169,13 +169,13 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: 4d9902f5fd4a679ea39abc98b977ea0b0da27712.
+- Güncel main commit: 9f3e7b41c88cdc217f7c847813fce1632adf0cf3.
 - GTK entegrasyon testindeki D-Bus application ID çakışması giderildi.
 - Python 3.12, 3.13 ve 3.14 testleri başarılı.
 - Sistem Python entry-point kontrolü başarılı.
 - GTK4 canlı harita ve izleme lifecycle entegrasyon testi başarılı.
 - GNOME 51 Flatpak build, kurulum ve sandbox smoke testleri başarılı.
-- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48017762843
+- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48018339117
 
 **Sıradaki öncelik:** Aşama 1 kapsamında MonitoringController ve rtnetlink event socket lifecycle/hata toparlama davranışlarının kaynak kod ve testlerle derin incelenmesi.
 
@@ -183,15 +183,16 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 ### İlk geliştirme kaydı — GTK test kimliği
 
 - İlk inceleme: GApplication, kayıt sırasında uygulama kimliğinden türetilen D-Bus nesne yolunu dışa aktarır. Bu nedenle NON_UNIQUE kullanılsa bile aynı test sürecindeki ayrı uygulama nesneleri aynı nesne yolunu kullanırsa çakışabilir.
-- İlk deneme cbee3cd696b269cab0b60ed1d9abfd00c9ab9de7 benzersiz ID üretti ancak NetFather ve FlowTest bileşenlerindeki büyük harfler nedeniyle GIO tarafından geçersiz sayıldı. CI logu bu hatayı ortaya çıkardı; bu deneme başarılı kabul edilmedi.
-- İkinci araştırma: GIO application ID kuralları doğrulandı. ID en az iki nokta ile ayrılmış bileşen içermeli; her bileşen harf/rakam/alt çizgi/tire karakterlerinden oluşmalı ve rakamla başlamamalı. Flatpak/D-Bus uyumluluğu için tire kullanılmaması öneriliyor.
-- Son çözüm: org.praxis1071.netfather.flowtest.{language}.{theme}.w{width}. Böylece tüm bileşenler geçerli ve her parametre kombinasyonu benzersiz D-Bus nesne yolu oluşturuyor.
+- İlk deneme cbee3cd696b269cab0b60ed1d9abfd00c9ab9de7 benzersiz ID üretti; ancak son bileşen olan pencere genişliği (1120/620/360) rakamla başladığı için GIO ID'yi reddetti. CI logunda g_application_id_is_valid assertion hatası ve bunun sonucunda ortak /org/gtk/Application/anonymous nesne yolu çakışması görüldü. Büyük harfler geçerlidir; ilk teşhiste bu nokta yanlış yorumlanmıştı.
+- İkinci araştırma: GIO application ID kuralları doğrulandı. ID en az iki nokta ile ayrılmış bileşen içermeli; her bileşen ASCII harf/rakam/alt çizgi/tire karakterlerinden oluşabilir ancak rakamla başlayamaz. Büyük harfler geçerlidir. Hyphen yeni kimliklerde önerilmez.
+- Son çözüm: org.praxis1071.netfather.flowtest.{language}.{theme}.w{width}. Pencere genişliği bileşeni w önekiyle başlar; tüm kimlikler geçerli ve parametre kombinasyonları benzersizdir.
 - Resmî kaynaklar:
   - https://docs.gtk.org/gio/method.Application.register.html
   - https://docs.gtk.org/gio/class.Application.html
   - https://docs.gtk.org/gio/method.Application.get_dbus_object_path.html
   - https://developer.gnome.org/documentation/tutorials/application-id.html
   - https://docs.gtk.org/gio/type_func.Application.id_is_valid.html
+  - https://developer.gnome.org/documentation/tutorials/application-id.html
   - https://pygobject.gnome.org/tutorials/gtk4/application.html
 - Kod değişikliği: tests/integration/test_gtk_live_monitor.py
 - Başarılı düzeltme commit'i: 3017b360584f5fd6a8dd2fb9a64c3b74e8dd93b6.
@@ -245,3 +246,14 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48017762843 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
 - Python 3.12 test özeti: 85 passed, 3 skipped.
 - Sınır: Bu kayıt overflow, interrupted dump ve resync testlerini kapsar; gerçek host üzerinde uzun süreli yoğun event yükü testi henüz yapılmadı.
+
+
+### Beşinci geliştirme kaydı — normal start/stop/restart lifecycle testi
+
+- Kod incelemesi: Normal start/stop yolu ile worker içinden self-stop yolu artık ayrı regresyon testleriyle kapsanıyor. Tekrarlanan start çağrısının ikinci worker/socket oluşturmaması, stop işleminin tekrar çağrılabilir olması ve stop sonrasında yeni bir socket ile yeniden başlatma doğrulanmalı.
+- Eklenen test: tests/test_monitoring_controller.py içinde start → tekrar start → stop → tekrar stop → restart → stop akışı; worker kimliği, socket açma/kapama sayısı, running durumu ve snapshot temizliği kontrol edilir.
+- Değişen dosya: tests/test_monitoring_controller.py
+- Commit: 9f3e7b41c88cdc217f7c847813fce1632adf0cf3.
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48018339117.
+- Python 3.12 test özeti: 86 passed, 3 skipped; Python 3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
+- Araştırma notu düzeltmesi: GIO application ID içinde büyük harfler geçerlidir; ilk testteki hata sayısal son bileşenin rakamla başlamasından kaynaklanmıştır. Uygulamanın mevcut org.praxis1071.NetFather kimliği geçerlidir ve değiştirilmemelidir.
