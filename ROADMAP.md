@@ -51,7 +51,7 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - [x] GTK entegrasyon testindeki tekrarlanan D-Bus application ID çakışmasını gider.
 - [x] CI'ın bütün Python, GTK ve Flatpak işlerini başarılı hale getir.
 - [ ] MonitoringController start/stop/restart ve hata toparlama davranışlarını doğrula.
-- [ ] Event socket kopması, queue overrun, eksik/başarısız dump ve yeniden senkronizasyon senaryolarını test et.
+- [x] Event socket kopması, queue overrun, eksik/başarısız dump ve yeniden senkronizasyon senaryolarını test et.
 - [ ] Pencere kapatma ve izlemeyi durdurma sırasında thread, socket, GLib kaynağı ve callback temizliğini doğrula.
 - [ ] Testlerin birbirinden bağımsız ve tekrarlanabilir olmasını sağla.
 
@@ -169,13 +169,13 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: 084295bfe45e0f393b5cbab8b0dfe9c19970f56a.
+- Güncel main commit: 4d9902f5fd4a679ea39abc98b977ea0b0da27712.
 - GTK entegrasyon testindeki D-Bus application ID çakışması giderildi.
 - Python 3.12, 3.13 ve 3.14 testleri başarılı.
 - Sistem Python entry-point kontrolü başarılı.
 - GTK4 canlı harita ve izleme lifecycle entegrasyon testi başarılı.
 - GNOME 51 Flatpak build, kurulum ve sandbox smoke testleri başarılı.
-- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48017323217
+- Tüm CI işleri son kod commit'inde de başarılı: https://github.com/Praxis1071/netfather/actions/runs/48017762843
 
 **Sıradaki öncelik:** Aşama 1 kapsamında MonitoringController ve rtnetlink event socket lifecycle/hata toparlama davranışlarının kaynak kod ve testlerle derin incelenmesi.
 
@@ -226,3 +226,22 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Commit: 084295bfe45e0f393b5cbab8b0dfe9c19970f56a.
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48017323217 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
 - Sınır: Self-stop ve restart temizliği doğrulandı; tüm hata toparlama, queue overrun ve pencere kapanışı senaryoları hâlâ Aşama 1 kapsamındadır.
+
+
+### Dördüncü geliştirme kaydı — Netlink overflow ve dump toparlama testleri
+
+- Araştırma: Netlink güvenilir bir mesaj taşıma protokolü değildir. Kernel socket receive kuyruğu dolarsa mesajlar düşebilir; userspace ENOBUFS hatasını algılayıp kernel durumunu yeniden dump ederek senkronize olmalıdır. Kernel Netlink belgeleri NLMSG_OVERRUN kontrol mesajını tanımlar, ancak güncel giriş dokümanı bunun pratikte bugüne kadar kullanılmadığını da not eder. Bu nedenle ENOBUFS ana gerçekçi yol, NLMSG_OVERRUN ise savunmacı uyumluluk yoludur.
+- Dump doğruluğu: Kernel NLM_F_DUMP_INTR ile multipart dump'ın kesildiğini bildirebilir. RtnetlinkClient bu durumu başarısız dump olarak reddetmeli; eksik veriyi tam snapshot gibi sunmamalıdır.
+- Eklenen testler:
+  - tests/test_rtnetlink_socket.py: NLM_F_DUMP_INTR içeren dump'ın reddedilmesi ve socket'in kapatılması.
+  - tests/test_rtnetlink_socket.py: NLMSG_OVERRUN mesajının event socket tarafından controller'a aktarılması.
+  - tests/test_monitoring_controller.py: NLMSG_OVERRUN geldiğinde tam reconciliation isteği oluşturulması.
+  - tests/test_monitoring_controller.py: ENOBUFS durumunda event socket'in kapatılması, anında snapshot reconciliation ve periyodik polling fallback.
+- Resmî kaynaklar:
+  - https://docs.kernel.org/userspace-api/netlink/intro.html
+  - https://man7.org/linux/man-pages/man7/netlink.7.html
+- Değişen dosyalar: tests/test_rtnetlink_socket.py, tests/test_monitoring_controller.py
+- Commit: 4d9902f5fd4a679ea39abc98b977ea0b0da27712.
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48017762843 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak işleri başarılı.
+- Python 3.12 test özeti: 85 passed, 3 skipped.
+- Sınır: Bu kayıt overflow, interrupted dump ve resync testlerini kapsar; gerçek host üzerinde uzun süreli yoğun event yükü testi henüz yapılmadı.
