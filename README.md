@@ -4,7 +4,7 @@ NetFather is a read-only Linux desktop app for live monitoring of devices visibl
 
 The gateway is shown at the center of a simple, animated network map, with observed devices around it. NetFather does not scan ports, capture traffic, block devices or change network settings.
 
-> **Discovery note:** NetFather currently observes the Linux kernel neighbor table. Devices that have not appeared in that table may not be detected.
+> **Discovery note:** Starting Live Monitor combines Linux rtnetlink ARP/NDP neighbor observation with bounded IPv4 ICMP probing, link-local IPv6 ICMPv6 multicast, mDNS/DNS-SD over IPv4 and IPv6, plus IPv4 SSDP/UPnP and WS-Discovery. It does not use raw sockets, require root, or scan ports. Devices that suppress ICMP/multicast or do not advertise services can still remain undiscovered; a timeout alone never means a device is offline.
 
 ## Requirements
 
@@ -45,7 +45,7 @@ python3 -m pytest -q
 
 ## Project status
 
-NetFather is under active development. Flatpak packaging and sandbox validation are planned; a distributable Flatpak is not yet available.
+NetFather is under active development. A GNOME 51 Flatpak manifest and CI build/install/sandbox smoke test are in place, but no release package is published yet. Real CachyOS/Arch LAN validation, including Ethernet/Wi-Fi, DHCP changes, sleeping devices and dual-stack behavior, remains open.
 
 See [ROADMAP.md](ROADMAP.md) for development progress.
 

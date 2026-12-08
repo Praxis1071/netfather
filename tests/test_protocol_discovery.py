@@ -11,6 +11,7 @@ from network.protocol_discovery import (
     build_ws_discovery_probe,
     decode_dns_name,
     discover_ipv4_services,
+    discover_mdns_ipv6,
     parse_mdns_response,
     parse_ssdp_response,
     parse_ws_discovery_response,
@@ -180,3 +181,74 @@ def test_ipv6_service_discovery_reports_addresses_and_isolates_errors():
         mdns_discover=lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("blocked")),
     )
     assert unavailable.warnings == ("IPv6 mDNS discovery unavailable: blocked",)
+
+
+@pytest.mark.parametrize(
+    ("ingress_index", "expected"),
+    [(7, ("fe80::20",)), (8, ())],
+)
+def test_ipv6_mdns_uses_multicast_scope_and_rejects_other_interfaces(
+    ingress_index, expected
+):
+    import socket
+    import time
+
+    name = _dns_name(MDNS_META_SERVICE)
+    target = _dns_name("_http._tcp.local")
+    question = name + struct.pack("!HH", 12, 1)
+    ptr_record = (
+        b"\xc0\x0c" + struct.pack("!HHIH", 12, 1, 120, len(target)) + target
+    )
+    packet = (
+        struct.pack("!HHHHHH", 0, 0x8400, 1, 1, 0, 0)
+        + question + ptr_record
+    )
+
+    class FakeSocket:
+        def __init__(self):
+            packet_info = struct.pack("=16sI", b"\0" * 16, ingress_index)
+            ancillary = [(socket.IPPROTO_IPV6, socket.IPV6_PKTINFO, packet_info)]
+            self.queue = [(packet, ancillary, 0, ("fe80::20", 5353, 0, ingress_index))]
+            self.sent = []
+            self.options = []
+            self.closed = False
+
+        def setblocking(self, enabled):
+            assert enabled is False
+
+        def setsockopt(self, level, option, value):
+            self.options.append((level, option, value))
+
+        def bind(self, address):
+            self.bound = address
+
+        def sendto(self, data, destination):
+            self.sent.append((data, destination))
+
+        def recvmsg(self, _size, _ancillary_size):
+            return self.queue.pop(0)
+
+        def close(self):
+            self.closed = True
+
+    fake = FakeSocket()
+
+    def fake_select(readers, _writers, _errors, wait):
+        if readers[0].queue:
+            return readers, [], []
+        time.sleep(wait)
+        return [], [], []
+
+    result = discover_mdns_ipv6(
+        "fe80::10",
+        7,
+        timeout=0.02,
+        socket_factory=lambda *_args: fake,
+        select_fn=fake_select,
+    )
+
+    assert result == expected
+    assert fake.bound == ("fe80::10", 0, 0, 7)
+    assert fake.sent[0][1] == ("ff02::fb", 5353, 0, 7)
+    assert (socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 1) in fake.options
+    assert fake.closed
