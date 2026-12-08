@@ -375,3 +375,20 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48024226845 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak build/sandbox işleri başarılı.
 - Her Python sürümünde test özeti: 98 passed, 4 skipped.
 - Sınır: Neighbor girdisinin silinmesi cihazın offline olduğunu kanıtlamaz. Uygulama yalnızca o IP eşlemesini kaldırır; cihazı online/offline/unknown olarak sınıflandırma kuralları ayrı kalır. Gerçek host üzerinde event sıralaması ve yeniden öğrenilme davranışı ayrıca doğrulanmalıdır.
+
+
+### On üçüncü geliştirme kaydı — arayüz indeksi değişiminde ağ bağlamının yenilenmesi
+
+- Kod incelemesi: MonitoringController ağ bağlamını interface adı, subnet ve gateway ile karşılaştırıyordu. Aynı isimle yeniden oluşturulan bir netdevice aynı subnet/gateway değerlerini alırsa bağlam değişikliği fark edilmiyor; cihaz kayıtları ise interface_index ile anahtarlanıyor. Bu durumda önceki netdevice kayıtları yeni arayüz kayıtlarıyla birlikte kalabilir. Ayrıca neighbor event filtresi yalnızca interface adına bakıyordu.
+- Araştırma: rtnetlink(7), RTM_NEWLINK/RTM_DELLINK bildirimlerinin netdevice oluşturma/silme ve arayüz bilgisini taşıdığını, ifinfomsg.ifi_index alanının arayüz indeksi olduğunu açıklar. Linux kernel networking API de netdevice bulma işlemlerinin ifindex üzerinden yapıldığını belgeliyor. Bu nedenle canlı kernel event'lerini ve cihaz kayıtlarını yalnızca insan tarafından görülen interface adına göre bağlamak yeterli değil.
+- Çözüm: Seçilen local IP'nin AddressInfo kaydından aktif interface_index çıkarılır ve ağ bağlamına eklenir. İndeks değişirse eski cihaz kayıtları temizlenir. Snapshot neighbor kayıtları ve canlı neighbor event'leri aktif ifindex ile filtrelenir; aynı isimli başka bir indeksin event'i kabul edilmez.
+- Regresyon testleri: Aynı wlan0 adı, aynı IP/subnet ve gateway ile interface index 3'ten 7'ye geçtiğinde eski kayıtların temizlenmesi ve yeni indekse ait tek kaydın kalması; aktif indeks değiştiğinde aynı isimli eski indeks event'inin reddedilmesi.
+- Değişen dosyalar: network/monitoring.py, tests/test_monitoring_controller.py.
+- Kod commit'i: a5683878b383e225bc98439de3c0ae9d3bef715c.
+- Test commit'i: fe36e5b00f54f182fa84d7eea8b9c1edc822fb10.
+- Resmî kaynaklar:
+  - https://man7.org/linux/man-pages/man7/rtnetlink.7.html
+  - https://www.kernel.org/doc/html/v7.3/networking/kapi.html
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48025232592 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak build/sandbox işleri başarılı.
+- Her Python sürümünde test özeti: 99 passed, 4 skipped.
+- Sınır: CI, arayüzün gerçek cihazda silinip yeniden oluşturulması veya aynı isimle geri gelmesi senaryosunun gerçek host doğrulaması değildir. CachyOS/Arch üzerinde Wi-Fi yeniden bağlanması, USB/Ethernet aygıt çıkarıp takma ve gerçek DHCP geçişi ayrıca test edilmelidir.
