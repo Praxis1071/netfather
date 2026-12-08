@@ -787,3 +787,36 @@ def test_event_socket_factory_failure_keeps_periodic_monitoring_active():
         assert controller.running
     finally:
         controller.stop()
+
+def test_controller_stop_completes_when_event_socket_close_raises(caplog):
+    published = threading.Event()
+
+    class BrokenCloseEventSocket:
+        def open(self):
+            pass
+
+        def receive(self, timeout=None):
+            threading.Event().wait(timeout or 0)
+            return ()
+
+        def close(self):
+            raise OSError(errno.EBADF, "socket already closed")
+
+    class FakeClient:
+        def get_snapshot(self):
+            return NetlinkSnapshot()
+
+    controller = MonitoringController(
+        interval_seconds=60,
+        client_factory=FakeClient,
+        event_socket_factory=BrokenCloseEventSocket,
+        on_snapshot=lambda _snapshot: published.set(),
+    )
+    controller.start()
+    assert published.wait(timeout=2)
+
+    controller.stop()
+
+    assert not controller.running
+    assert controller.snapshot is None
+    assert "Unable to close rtnetlink event socket" in caplog.text
