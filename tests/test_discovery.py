@@ -174,6 +174,7 @@ def test_periodic_worker_runs_plan_off_caller_thread_and_stops_cleanly():
     assert finished.wait(2)
     worker.stop()
 
+    assert worker._context is None
     assert results == [
         (("wlan0", 4), ProbeSummary(("192.0.2.2",), attempted=2), None)
     ]

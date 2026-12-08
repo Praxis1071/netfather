@@ -235,6 +235,8 @@ class TopologyPage(Gtk.Box):
                         v1=snapshot.captured_at.astimezone().strftime("%H:%M:%S"))
         if not snapshot.event_monitoring and snapshot.warnings:
             status += "  •  " + tr("Polling fallback")
+        if snapshot.warnings:
+            status += "  •  " + "  •  ".join(snapshot.warnings)
         self.status.set_text(status)
         self._update_map_extent(len(devices))
         self._render_device_list(devices)

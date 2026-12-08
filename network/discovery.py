@@ -311,6 +311,7 @@ class IPv4DiscoveryWorker:
     def stop(self) -> None:
         with self._lock:
             self._stop.set()
+            self._context = None
             self._active_cancel.set()
             self._wake.set()
             thread = self._thread
@@ -342,7 +343,7 @@ class IPv4DiscoveryWorker:
                     summary = self.probe_runner(
                         local_ip, plan.targets, stop_event=cancel
                     )
-                    if not cancel.is_set() and not self._stop.is_set():
+                    if not summary.cancelled and not cancel.is_set() and not self._stop.is_set():
                         with self._lock:
                             current = self._context
                         if current == context:

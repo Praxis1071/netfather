@@ -417,7 +417,7 @@ class MonitoringController:
                 network=network,
                 devices=devices,
                 error=str(exc),
-                warnings=self._warnings,
+                warnings=self._snapshot_warnings(),
                 event_monitoring=self._event_socket is not None,
             ))
             return
@@ -494,7 +494,8 @@ class MonitoringController:
                 )
                 self._records[key] = record
         record.addresses.add(address)
-        record.state = "ICMP_ECHO_REPLY"
+        if record.state == "UNKNOWN":
+            record.state = "ICMP_ECHO_REPLY"
         record.last_seen_monotonic = now
         record.last_seen = datetime.now(timezone.utc)
         record.status = "online"
@@ -509,10 +510,10 @@ class MonitoringController:
             if token != self._context:
                 continue
             if error:
-                self._discovery_warning = f"Active IPv4 discovery unavailable: {error}"
+                self._discovery_warning = tr("Active IPv4 discovery unavailable: {v0}", v0=error)
                 changed = True
             elif summary is None:
-                self._discovery_warning = "Active IPv4 discovery skipped for this subnet"
+                self._discovery_warning = tr("IPv4 discovery skipped: subnet exceeds the safe target limit.")
                 changed = True
             else:
                 self._discovery_warning = None
@@ -625,6 +626,7 @@ class MonitoringController:
                     self._reconcile()
                     next_reconcile = time.monotonic() + self.interval_seconds
         finally:
+            self._discovery_worker.stop()
             try:
                 if event_socket is not None:
                     self._close_event_socket(event_socket)

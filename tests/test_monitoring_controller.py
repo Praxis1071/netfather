@@ -3,6 +3,7 @@ import queue
 import threading
 from datetime import datetime, timezone
 
+from network.discovery import ProbeSummary
 from network.interface import NetworkStatus
 from network.monitoring import MonitoringController
 from network.rtnetlink import (
@@ -898,9 +899,7 @@ def test_active_probe_result_enters_inventory_and_is_promoted_to_mac_identity():
 
     controller._queue_discovery_result(
         token,
-        __import__("network.discovery", fromlist=["ProbeSummary"]).ProbeSummary(
-            ("192.168.1.20",), attempted=1
-        ),
+        ProbeSummary(("192.168.1.20",), attempted=1),
         None,
     )
     controller._drain_discovery_results()
@@ -935,8 +934,6 @@ def test_active_probe_timeout_never_marks_device_offline():
 
 
 def test_discovery_results_from_previous_network_context_are_ignored():
-    from network.discovery import ProbeSummary
-
     controller = MonitoringController()
     controller._context = ("wlan0", 3, "192.168.1.0/24", "192.168.1.1")
     controller._active_interface = "wlan0"
