@@ -12,6 +12,8 @@ from network.protocol_discovery import (
     decode_dns_name,
     discover_ipv4_services,
     discover_mdns_ipv6,
+    discover_ssdp_ipv6,
+    discover_ws_discovery_ipv6,
     parse_mdns_response,
     parse_ssdp_response,
     parse_ws_discovery_response,
@@ -252,3 +254,105 @@ def test_ipv6_mdns_uses_multicast_scope_and_rejects_other_interfaces(
     assert fake.sent[0][1] == ("ff02::fb", 5353, 0, 7)
     assert (socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 1) in fake.options
     assert fake.closed
+
+
+
+@pytest.mark.parametrize(
+    ("discovery", "port", "destination"),
+    [
+        (discover_ssdp_ipv6, 1900, ("ff02::c", 1900, 0, 7)),
+        (discover_ws_discovery_ipv6, 3702, ("ff02::c", 3702, 0, 7)),
+    ],
+)
+@pytest.mark.parametrize(("ingress_index", "expected"), [(7, True), (8, False)])
+def test_ipv6_multicast_discovery_is_scoped_to_selected_interface(
+    discovery, port, destination, ingress_index, expected
+):
+    import socket
+    import time
+
+    if discovery is discover_ssdp_ipv6:
+        packet = (
+            b"HTTP/1.1 200 OK\r\n"
+            b"ST: upnp:rootdevice\r\n"
+            b"USN: uuid:device::upnp:rootdevice\r\n\r\n"
+        )
+    else:
+        packet = (
+            b'<s:Envelope xmlns:s="https://www.w3.org/2003/05/soap-envelope" '
+            b'xmlns:a="https://schemas.xmlsoap.org/ws/2004/08/addressing" '
+            b'xmlns:d="https://schemas.xmlsoap.org/ws/2005/04/discovery">'
+            b'<s:Header><a:RelatesTo>urn:uuid:netfather-test</a:RelatesTo></s:Header>'
+            b'<s:Body><d:ProbeMatches><d:ProbeMatch/></d:ProbeMatches></s:Body>'
+            b'</s:Envelope>'
+        )
+
+    class FakeSocket:
+        def __init__(self):
+            packet_info = struct.pack("=16sI", b"\0" * 16, ingress_index)
+            ancillary = [(socket.IPPROTO_IPV6, socket.IPV6_PKTINFO, packet_info)]
+            self.queue = [(packet, ancillary, 0, ("fe80::20", port, 0, ingress_index))]
+            self.sent = []
+            self.options = []
+            self.closed = False
+
+        def setblocking(self, enabled):
+            assert enabled is False
+
+        def setsockopt(self, level, option, value):
+            self.options.append((level, option, value))
+
+        def bind(self, address):
+            self.bound = address
+
+        def sendto(self, data, target):
+            self.sent.append((data, target))
+
+        def recvmsg(self, _size, _ancillary_size):
+            return self.queue.pop(0)
+
+        def close(self):
+            self.closed = True
+
+    fake = FakeSocket()
+
+    def fake_select(readers, _writers, _errors, wait):
+        if readers[0].queue:
+            return readers, [], []
+        time.sleep(wait)
+        return [], [], []
+
+    result = discovery(
+        "fe80::10", 7, timeout=0.02,
+        socket_factory=lambda *_args: fake,
+        select_fn=fake_select,
+    )
+    assert (result == ("fe80::20",)) is expected
+    assert fake.bound == ("fe80::10", 0, 0, 7)
+    assert fake.sent[0][1] == destination
+    assert (socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 1) in fake.options
+    assert fake.closed
+
+
+def test_ipv6_ssdp_parser_rejects_global_and_other_link_addresses():
+    from network.protocol_discovery import parse_ssdp_response
+
+    packet = b"HTTP/1.1 200 OK\r\nST: upnp:rootdevice\r\nUSN: uuid:test\r\n\r\n"
+    link = ipaddress.ip_network("fe80::/10")
+    assert parse_ssdp_response(packet, "fe80::20", link) == "fe80::20"
+    assert parse_ssdp_response(packet, "2001:db8::20", link) is None
+    assert parse_ssdp_response(packet, "fe80::20", ipaddress.ip_network("192.168.1.0/24")) is None
+
+
+def test_ipv6_service_discovery_runs_all_methods_and_keeps_partial_results():
+    from network.protocol_discovery import discover_ipv6_services
+
+    result = discover_ipv6_services(
+        "fe80::10",
+        7,
+        mdns_discover=lambda *_args, **_kwargs: ("fe80::30",),
+        ssdp_discover=lambda *_args, **_kwargs: ("fe80::20",),
+        ws_discover=lambda *_args, **_kwargs: (_ for _ in ()).throw(OSError("blocked")),
+    )
+    assert result.addresses == ("fe80::20", "fe80::30")
+    assert result.warnings == ("IPv6 WS-Discovery discovery unavailable: blocked",)

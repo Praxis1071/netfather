@@ -20,6 +20,7 @@ from typing import Callable, Iterable
 MDNS_MULTICAST = "224.0.0.251"
 MDNS_PORT = 5353
 SSDP_MULTICAST = "239.255.255.250"
+SSDP_IPV6_MULTICAST = "ff02::c"
 SSDP_PORT = 1900
 WSD_PORT = 3702
 SOAP_NAMESPACE = "https://www.w3.org/2003/05/soap-envelope"
@@ -429,42 +430,63 @@ def discover_ipv6_services(
     interface_index: int,
     *,
     stop_event: threading.Event | None = None,
-    mdns_discover: Callable = discover_mdns_ipv6,
+    mdns_discover: Callable | None = None,
+    ssdp_discover: Callable | None = None,
+    ws_discover: Callable | None = None,
 ) -> ServiceDiscoverySummary:
-    """Run IPv6 DNS-SD independently from the ICMPv6 all-nodes probe."""
+    """Run IPv6 DNS-SD, UPnP and WS-Discovery independently."""
     cancelled = stop_event or threading.Event()
-    try:
-        addresses = mdns_discover(
-            local_ipv6, interface_index, stop_event=cancelled
-        )
-        return ServiceDiscoverySummary(addresses=tuple(addresses))
-    except (OSError, ValueError) as exc:
-        return ServiceDiscoverySummary(
-            warnings=(f"IPv6 mDNS discovery unavailable: {exc}",)
-        )
+    runners = (
+        ("mDNS", mdns_discover or discover_mdns_ipv6),
+        ("SSDP", ssdp_discover or discover_ssdp_ipv6),
+        ("WS-Discovery", ws_discover or discover_ws_discovery_ipv6),
+    )
+    found: set[str] = set()
+    warnings: list[str] = []
+    for label, discover in runners:
+        if cancelled.is_set():
+            break
+        try:
+            found.update(discover(local_ipv6, interface_index, stop_event=cancelled))
+        except (OSError, ValueError) as exc:
+            warnings.append(f"IPv6 {label} discovery unavailable: {exc}")
+    sort_ip = lambda value: (
+        ipaddress.ip_address(value).version,
+        int(ipaddress.ip_address(value)),
+    )
+    return ServiceDiscoverySummary(
+        addresses=tuple(sorted(found, key=sort_ip)),
+        warnings=tuple(warnings),
+    )
 
-def build_ssdp_search() -> bytes:
+def build_ssdp_search(multicast: str = SSDP_MULTICAST) -> bytes:
+    if multicast not in {SSDP_MULTICAST, SSDP_IPV6_MULTICAST}:
+        raise ValueError("unsupported SSDP multicast destination")
+    host = f"[{multicast}]:{SSDP_PORT}" if ":" in multicast else f"{multicast}:{SSDP_PORT}"
     return (
         "M-SEARCH * HTTP/1.1\r\n"
-        "HOST: 239.255.255.250:1900\r\n"
+        f"HOST: {host}\r\n"
         'MAN: "ssdp:discover"\r\n'
         "MX: 1\r\n"
         "ST: ssdp:all\r\n"
         "USER-AGENT: NetFather/0.1 UPnP/1.1\r\n"
         "\r\n"
     ).encode("ascii")
+
+
 def parse_ssdp_response(
     packet: bytes,
     source_ip: str,
-    network: ipaddress.IPv4Network,
+    network: ipaddress.IPv4Network | ipaddress.IPv6Network,
 ) -> str | None:
     try:
-        source = ipaddress.IPv4Address(source_ip)
-    except ipaddress.AddressValueError:
+        source = ipaddress.ip_address(source_ip.split("%", 1)[0])
+    except ValueError:
         return None
-    if source not in network:
+    if source.version != network.version or source not in network:
         return None
-
+    if isinstance(source, ipaddress.IPv6Address) and not source.is_link_local:
+        return None
     lines = packet.decode("iso-8859-1", errors="replace").splitlines()
     if not lines or not lines[0].upper().startswith(("HTTP/1.1 200", "HTTP/1.0 200")):
         return None
@@ -498,10 +520,7 @@ def discover_ssdp(
     found: set[str] = set()
     try:
         udp_socket.setblocking(False)
-        udp_socket.setsockopt(
-            socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(str(local))
-        )
-        # Keep the M-SEARCH within the directly connected link.
+        udp_socket.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(str(local)))
         udp_socket.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 1)
         udp_socket.bind((str(local), 0))
         udp_socket.sendto(build_ssdp_search(), (SSDP_MULTICAST, SSDP_PORT))
@@ -509,9 +528,7 @@ def discover_ssdp(
         packets = 0
         while not cancelled.is_set() and monotonic() < deadline and packets < 128:
             remaining = deadline - monotonic()
-            readable, _writable, _errors = select_fn(
-                [udp_socket], [], [], min(0.1, max(0.0, remaining))
-            )
+            readable, _writable, _errors = select_fn([udp_socket], [], [], min(0.1, max(0.0, remaining)))
             if not readable:
                 continue
             try:
@@ -519,6 +536,8 @@ def discover_ssdp(
             except BlockingIOError:
                 continue
             packets += 1
+            if len(sender) < 2 or sender[1] != SSDP_PORT:
+                continue
             address = parse_ssdp_response(packet, sender[0], network)
             if address:
                 found.add(address)
@@ -526,6 +545,58 @@ def discover_ssdp(
     finally:
         udp_socket.close()
 
+
+def discover_ssdp_ipv6(
+    local_ipv6: str,
+    interface_index: int,
+    *,
+    timeout: float = 1.2,
+    stop_event: threading.Event | None = None,
+    socket_factory: Callable = socket.socket,
+    select_fn: Callable = select.select,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> tuple[str, ...]:
+    """Send an IPv6 link-local UPnP M-SEARCH, validating the ingress interface."""
+    if timeout <= 0 or interface_index < 1:
+        raise ValueError("IPv6 SSDP timeout and interface index must be positive")
+    local = ipaddress.IPv6Address(local_ipv6.split("%", 1)[0])
+    if not local.is_link_local:
+        raise ValueError("IPv6 SSDP requires a link-local source address")
+    if not hasattr(socket, "IPV6_RECVPKTINFO") or not hasattr(socket, "IPV6_PKTINFO"):
+        raise OSError("IPv6 packet interface metadata is unavailable")
+    cancelled = stop_event or threading.Event()
+    udp_socket = socket_factory(socket.AF_INET6, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    found: set[str] = set()
+    network = ipaddress.ip_network("fe80::/10")
+    try:
+        udp_socket.setblocking(False)
+        udp_socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_IF, interface_index)
+        udp_socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 1)
+        udp_socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_RECVPKTINFO, 1)
+        udp_socket.bind((str(local), 0, 0, interface_index))
+        udp_socket.sendto(build_ssdp_search(SSDP_IPV6_MULTICAST), (SSDP_IPV6_MULTICAST, SSDP_PORT, 0, interface_index))
+        deadline = monotonic() + min(timeout, 2.0)
+        packets = 0
+        while not cancelled.is_set() and monotonic() < deadline and packets < 128:
+            remaining = deadline - monotonic()
+            readable, _writable, _errors = select_fn([udp_socket], [], [], min(0.1, max(0.0, remaining)))
+            if not readable:
+                continue
+            try:
+                packet, ancillary, flags, sender = udp_socket.recvmsg(8192, socket.CMSG_SPACE(20))
+            except BlockingIOError:
+                continue
+            packets += 1
+            if flags & getattr(socket, "MSG_TRUNC", 0) or len(sender) < 2 or sender[1] != SSDP_PORT:
+                continue
+            if _packet_interface_index(ancillary) != interface_index:
+                continue
+            address = parse_ssdp_response(packet, sender[0], network)
+            if address:
+                found.add(address)
+        return tuple(sorted(found, key=lambda value: int(ipaddress.IPv6Address(value))))
+    finally:
+        udp_socket.close()
 
 
 def build_ws_discovery_probe(message_id: str | None = None) -> tuple[bytes, str]:
@@ -554,15 +625,19 @@ def build_ws_discovery_probe(message_id: str | None = None) -> tuple[bytes, str]
 def parse_ws_discovery_response(
     packet: bytes,
     source_ip: str,
-    network: ipaddress.IPv4Network,
+    network: ipaddress.IPv4Network | ipaddress.IPv6Network,
     expected_message_id: str,
 ) -> str | None:
-    """Accept only a correlated WS-Discovery ProbeMatches from this subnet."""
+    """Accept a correlated WS-Discovery ProbeMatches from the expected link."""
     try:
-        source = ipaddress.IPv4Address(source_ip)
-    except ipaddress.AddressValueError:
+        source = ipaddress.ip_address(source_ip.split("%", 1)[0])
+    except ValueError:
         return None
-    if source not in network or not packet or len(packet) > 16_384:
+    if source.version != network.version or source not in network:
+        return None
+    if isinstance(source, ipaddress.IPv6Address) and not source.is_link_local:
+        return None
+    if not packet or len(packet) > 16_384:
         return None
     upper = packet.upper()
     if b"<!DOCTYPE" in upper or b"<!ENTITY" in upper:
@@ -688,3 +763,58 @@ def discover_ipv4_services(
         addresses=tuple(sorted(found, key=sort_ip)),
         warnings=tuple(warnings),
     )
+
+
+
+def discover_ws_discovery_ipv6(
+    local_ipv6: str,
+    interface_index: int,
+    *,
+    timeout: float = 3.0,
+    stop_event: threading.Event | None = None,
+    socket_factory: Callable = socket.socket,
+    select_fn: Callable = select.select,
+    monotonic: Callable[[], float] = time.monotonic,
+) -> tuple[str, ...]:
+    """Send a WS-Discovery Probe to FF02::C and accept same-link replies only."""
+    if timeout <= 0 or interface_index < 1:
+        raise ValueError("IPv6 WS-Discovery timeout and interface index must be positive")
+    local = ipaddress.IPv6Address(local_ipv6.split("%", 1)[0])
+    if not local.is_link_local:
+        raise ValueError("IPv6 WS-Discovery requires a link-local source address")
+    if not hasattr(socket, "IPV6_RECVPKTINFO") or not hasattr(socket, "IPV6_PKTINFO"):
+        raise OSError("IPv6 packet interface metadata is unavailable")
+    cancelled = stop_event or threading.Event()
+    udp_socket = socket_factory(socket.AF_INET6, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
+    found: set[str] = set()
+    network = ipaddress.ip_network("fe80::/10")
+    try:
+        udp_socket.setblocking(False)
+        udp_socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_IF, interface_index)
+        udp_socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_MULTICAST_HOPS, 1)
+        udp_socket.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_RECVPKTINFO, 1)
+        udp_socket.bind((str(local), 0, 0, interface_index))
+        request, message_id = build_ws_discovery_probe()
+        udp_socket.sendto(request, (SSDP_IPV6_MULTICAST, WSD_PORT, 0, interface_index))
+        deadline = monotonic() + min(timeout, 4.0)
+        packets = 0
+        while not cancelled.is_set() and monotonic() < deadline and packets < 64:
+            remaining = deadline - monotonic()
+            readable, _writable, _errors = select_fn([udp_socket], [], [], min(0.1, max(0.0, remaining)))
+            if not readable:
+                continue
+            try:
+                packet, ancillary, flags, sender = udp_socket.recvmsg(16_384, socket.CMSG_SPACE(20))
+            except BlockingIOError:
+                continue
+            packets += 1
+            if flags & getattr(socket, "MSG_TRUNC", 0) or len(sender) < 2 or sender[1] != WSD_PORT:
+                continue
+            if _packet_interface_index(ancillary) != interface_index:
+                continue
+            address = parse_ws_discovery_response(packet, sender[0], network, message_id)
+            if address:
+                found.add(address)
+        return tuple(sorted(found, key=lambda value: int(ipaddress.IPv6Address(value))))
+    finally:
+        udp_socket.close()
