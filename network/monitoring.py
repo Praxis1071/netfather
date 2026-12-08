@@ -193,13 +193,24 @@ class MonitoringController:
             self._snapshot = None
             self._warnings = ()
 
+    @staticmethod
+    def _close_event_socket(event_socket: RtnetlinkEventSocket) -> None:
+        try:
+            event_socket.close()
+        except OSError as exc:
+            # Cleanup must continue even if the kernel reports a close error.
+            import logging
+            logging.getLogger("netfather.monitoring").warning(
+                "Unable to close rtnetlink event socket: %s", exc
+            )
+
     def stop(self) -> None:
         with self._lifecycle_lock:
             self._stop.set()
             self._refresh.set()
             event_socket = self._event_socket
             if event_socket is not None:
-                event_socket.close()
+                self._close_event_socket(event_socket)
             thread = self._thread
             if thread is threading.current_thread():
                 # Joining the current thread would deadlock. _run() performs
@@ -484,10 +495,7 @@ class MonitoringController:
                 self._warnings = ()
             except OSError as exc:
                 if event_socket is not None:
-                    try:
-                        event_socket.close()
-                    except OSError:
-                        pass
+                    self._close_event_socket(event_socket)
                 event_socket = None
                 self._event_socket = None
                 self._warnings = (
@@ -508,7 +516,7 @@ class MonitoringController:
                             self._warnings = (
                                 f"Kernel event stream interrupted; periodic snapshots remain active: {exc}",
                             )
-                        event_socket.close()
+                        self._close_event_socket(event_socket)
                         event_socket = None
                         self._event_socket = None
                         self._refresh.set()
@@ -525,7 +533,7 @@ class MonitoringController:
         finally:
             try:
                 if event_socket is not None:
-                    event_socket.close()
+                    self._close_event_socket(event_socket)
             finally:
                 self._event_socket = None
                 if self._stop.is_set():
