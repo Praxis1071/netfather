@@ -503,3 +503,57 @@ def test_controller_start_stop_is_idempotent_and_restartable():
     assert sockets[1].closed
     assert not controller.running
     assert controller.snapshot is None
+
+
+def test_controller_promotes_ip_only_record_when_mac_becomes_available():
+    controller = MonitoringController()
+    controller._apply_neighbor(
+        _neighbor("192.168.1.20", NUD_REACHABLE, mac=None), now=10.0
+    )
+
+    controller._apply_neighbor(
+        _neighbor("192.168.1.20", NUD_REACHABLE), now=11.0
+    )
+
+    snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
+    assert len(snapshot.devices) == 1
+    assert snapshot.devices[0].mac == "aa:bb:cc:dd:ee:01"
+    assert snapshot.devices[0].addresses == ("192.168.1.20",)
+    assert snapshot.devices[0].status == "online"
+
+
+def test_controller_merges_ip_only_record_into_existing_mac_identity():
+    controller = MonitoringController()
+    controller._apply_neighbor(
+        _neighbor("192.168.1.20", NUD_STALE, mac=None), now=10.0
+    )
+    controller._apply_neighbor(
+        _neighbor("192.168.1.21", NUD_REACHABLE), now=11.0
+    )
+
+    controller._apply_neighbor(
+        _neighbor("192.168.1.20", NUD_REACHABLE), now=12.0
+    )
+
+    snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
+    assert len(snapshot.devices) == 1
+    assert snapshot.devices[0].mac == "aa:bb:cc:dd:ee:01"
+    assert set(snapshot.devices[0].addresses) == {
+        "192.168.1.20", "192.168.1.21"
+    }
+
+
+def test_controller_keeps_known_mac_when_neighbor_update_omits_lladdr():
+    controller = MonitoringController()
+    controller._apply_neighbor(
+        _neighbor("192.168.1.20", NUD_REACHABLE), now=10.0
+    )
+
+    controller._apply_neighbor(
+        _neighbor("192.168.1.20", NUD_STALE, mac=None), now=11.0
+    )
+
+    snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
+    assert len(snapshot.devices) == 1
+    assert snapshot.devices[0].mac == "aa:bb:cc:dd:ee:01"
+    assert snapshot.devices[0].addresses == ("192.168.1.20",)
