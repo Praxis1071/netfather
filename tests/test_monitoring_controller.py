@@ -7,6 +7,7 @@ from network.interface import NetworkStatus
 from network.monitoring import MonitoringController
 from network.rtnetlink import (
     AF_INET,
+    AF_INET6,
     AddressInfo,
     LinkInfo,
     RouteInfo,
@@ -820,3 +821,65 @@ def test_controller_stop_completes_when_event_socket_close_raises(caplog):
     assert not controller.running
     assert controller.snapshot is None
     assert "Unable to close rtnetlink event socket" in caplog.text
+
+def test_controller_tracks_reachable_ipv6_neighbor():
+    neighbor = NeighborInfo(
+        AF_INET6, 3, "wlan0", "fe80::20", "aa:bb:cc:dd:ee:20",
+        NUD_REACHABLE, "REACHABLE", False,
+    )
+    controller = MonitoringController()
+
+    controller._apply_neighbor(neighbor, now=10.0)
+
+    snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
+    assert len(snapshot.devices) == 1
+    assert snapshot.devices[0].addresses == ("fe80::20",)
+    assert snapshot.devices[0].mac == "aa:bb:cc:dd:ee:20"
+    assert snapshot.devices[0].status == "online"
+
+
+def test_controller_groups_ipv4_and_ipv6_neighbors_with_same_mac():
+    ipv4 = NeighborInfo(
+        AF_INET, 3, "wlan0", "192.168.1.20", "aa:bb:cc:dd:ee:20",
+        NUD_REACHABLE, "REACHABLE", False,
+    )
+    ipv6 = NeighborInfo(
+        AF_INET6, 3, "wlan0", "fe80::20", "aa:bb:cc:dd:ee:20",
+        NUD_REACHABLE, "REACHABLE", False,
+    )
+    controller = MonitoringController()
+
+    controller._apply_neighbor(ipv4, now=10.0)
+    controller._apply_neighbor(ipv6, now=11.0)
+
+    snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
+    assert len(snapshot.devices) == 1
+    assert set(snapshot.devices[0].addresses) == {
+        "192.168.1.20", "fe80::20"
+    }
+    assert snapshot.devices[0].status == "online"
+
+
+def test_ipv6_neighbor_deletion_removes_only_ipv6_address_from_dual_stack_device():
+    ipv4 = NeighborInfo(
+        AF_INET, 3, "wlan0", "192.168.1.20", "aa:bb:cc:dd:ee:20",
+        NUD_REACHABLE, "REACHABLE", False,
+    )
+    ipv6 = NeighborInfo(
+        AF_INET6, 3, "wlan0", "fe80::20", "aa:bb:cc:dd:ee:20",
+        NUD_REACHABLE, "REACHABLE", False,
+    )
+    deleted_ipv6 = NeighborInfo(
+        AF_INET6, 3, "wlan0", "fe80::20", "aa:bb:cc:dd:ee:20",
+        NUD_REACHABLE, "REACHABLE", True,
+    )
+    controller = MonitoringController()
+
+    controller._apply_neighbor(ipv4, now=10.0)
+    controller._apply_neighbor(ipv6, now=11.0)
+    controller._apply_neighbor(deleted_ipv6, now=12.0)
+
+    snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
+    assert len(snapshot.devices) == 1
+    assert snapshot.devices[0].addresses == ("192.168.1.20",)
+    assert snapshot.devices[0].status == "online"
