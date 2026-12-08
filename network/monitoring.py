@@ -104,6 +104,76 @@ _NETWORK_CHANGE_TYPES = {
 }
 
 
+def _discovery_interface_addresses(snapshot, network: NetworkStatus, interface_index: int | None):
+    """Select usable source addresses for IPv4 and link-local IPv6 discovery."""
+    if interface_index is None:
+        return None, None, None, None
+
+    ipv4_local_ip: str | None = None
+    ipv4_prefix: int | None = None
+    ipv4_gateway: str | None = None
+    ipv6_local_ip: str | None = None
+    excluded_flags = IFA_F_TENTATIVE | IFA_F_DADFAILED | IFA_F_DEPRECATED
+
+    if network.local_ip:
+        try:
+            local = ipaddress.ip_address(network.local_ip.split("%", 1)[0])
+            if isinstance(local, ipaddress.IPv4Address):
+                ipv4_local_ip = str(local)
+                ipv4_prefix = network.prefix_length
+            elif local.is_link_local:
+                ipv6_local_ip = str(local)
+        except ValueError:
+            pass
+
+    if network.gateway:
+        try:
+            gateway = ipaddress.ip_address(network.gateway.split("%", 1)[0])
+            if isinstance(gateway, ipaddress.IPv4Address):
+                ipv4_gateway = str(gateway)
+        except ValueError:
+            pass
+
+    for address in snapshot.addresses:
+        if address.interface_index != interface_index or address.flags & excluded_flags:
+            continue
+        try:
+            if address.family == AF_INET:
+                parsed = ipaddress.IPv4Address(address.address)
+                if not parsed.is_unspecified and (
+                    ipv4_local_ip is None or ipv4_prefix is None
+                ):
+                    if ipv4_local_ip is None:
+                        ipv4_local_ip = str(parsed)
+                    if ipv4_prefix is None and str(parsed) == ipv4_local_ip:
+                        ipv4_prefix = address.prefix_length
+            elif address.family == AF_INET6 and ipv6_local_ip is None:
+                parsed = ipaddress.IPv6Address(address.address)
+                if parsed.is_link_local:
+                    ipv6_local_ip = str(parsed)
+        except ValueError:
+            continue
+
+    if ipv4_gateway is None:
+        for route in snapshot.default_routes:
+            if (
+                route.interface_index == interface_index
+                and route.family == AF_INET
+                and route.gateway
+            ):
+                try:
+                    ipv4_gateway = str(ipaddress.IPv4Address(route.gateway))
+                    break
+                except ipaddress.AddressValueError:
+                    continue
+
+    if ipv4_local_ip is None or ipv4_prefix is None:
+        ipv4_local_ip = None
+        ipv4_prefix = None
+        ipv4_gateway = None
+    return ipv4_local_ip, ipv4_prefix, ipv4_gateway, ipv6_local_ip
+
+
 class MonitoringController:
     """Own the rtnetlink sources, reconciliation and presence state.
 
@@ -443,21 +513,31 @@ class MonitoringController:
             # the new one. The first snapshot establishes the initial context.
             self._records.clear()
         self._context = context
-        discovery_token = (context, network.local_ip, active_interface_index)
+        (
+            ipv4_local_ip,
+            ipv4_prefix,
+            ipv4_gateway,
+            ipv6_local_ip,
+        ) = _discovery_interface_addresses(
+            kernel_snapshot, network, active_interface_index
+        )
+        discovery_token = (
+            context,
+            ipv4_local_ip,
+            ipv4_prefix,
+            ipv4_gateway,
+            ipv6_local_ip,
+            active_interface_index,
+        )
         self._discovery_context_token = discovery_token
-        if active_interface_index is not None and network.local_ip and network.prefix_length is not None:
-            try:
-                is_ipv4 = isinstance(ipaddress.ip_address(network.local_ip), ipaddress.IPv4Address)
-            except ValueError:
-                is_ipv4 = False
-            if is_ipv4:
-                self._discovery_worker.set_context(
-                    network.local_ip, network.prefix_length, network.gateway, discovery_token
-                )
-            else:
-                self._discovery_worker.set_context(None, None, None, discovery_token)
-        else:
-            self._discovery_worker.set_context(None, None, None, discovery_token)
+        self._discovery_worker.set_context(
+            ipv4_local_ip,
+            ipv4_prefix,
+            ipv4_gateway,
+            discovery_token,
+            ipv6_local_ip=ipv6_local_ip,
+            interface_index=active_interface_index,
+        )
         self._active_interface = network.interface
         self._active_interface_index = active_interface_index
         self._interface_names = {

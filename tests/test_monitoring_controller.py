@@ -993,3 +993,28 @@ def test_queued_discovery_result_does_not_force_unrelated_kernel_snapshot():
     )
 
     assert not controller._refresh.is_set()
+
+
+def test_discovery_address_selection_prefers_usable_link_local_ipv6():
+    from network.monitoring import _discovery_interface_addresses
+    from network.rtnetlink import (
+        AF_INET,
+        AF_INET6,
+        IFA_F_TENTATIVE,
+        AddressInfo,
+        NetlinkSnapshot,
+    )
+
+    network = NetworkStatus(
+        interface="wlan0", local_ip="2001:db8::10",
+        gateway="fe80::1", prefix_length=64,
+    )
+    snapshot = NetlinkSnapshot(addresses=(
+        AddressInfo(AF_INET, 7, "wlan0", "192.168.1.10", 24, 0, 0),
+        AddressInfo(AF_INET6, 7, "wlan0", "fe80::10", 64, 0, 0),
+        AddressInfo(AF_INET6, 7, "wlan0", "fe80::20", 64, 0, IFA_F_TENTATIVE),
+    ))
+
+    assert _discovery_interface_addresses(snapshot, network, 7) == (
+        "192.168.1.10", 24, None, "fe80::10"
+    )

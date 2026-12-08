@@ -397,6 +397,7 @@ class IPv4DiscoveryWorker:
         interval_seconds: float = 30.0,
         probe_runner: Callable = probe_ipv4_targets,
         service_runner: Callable = discover_ipv4_services,
+        ipv6_probe_runner: Callable = probe_ipv6_all_nodes,
     ) -> None:
         if interval_seconds <= 0:
             raise ValueError("discovery interval must be positive")
@@ -404,8 +405,11 @@ class IPv4DiscoveryWorker:
         self.interval_seconds = interval_seconds
         self.probe_runner = probe_runner
         self.service_runner = service_runner
+        self.ipv6_probe_runner = ipv6_probe_runner
         self._lock = threading.RLock()
-        self._context: tuple[str, int, str | None, object] | None = None
+        self._context: tuple[
+            str | None, int | None, str | None, object, str | None, int | None
+        ] | None = None
         self._wake = threading.Event()
         self._stop = threading.Event()
         self._active_cancel = threading.Event()
@@ -421,10 +425,22 @@ class IPv4DiscoveryWorker:
         prefix_length: int | None,
         gateway: str | None,
         token: object,
+        *,
+        ipv6_local_ip: str | None = None,
+        interface_index: int | None = None,
     ) -> None:
+        has_ipv4 = local_ip is not None and prefix_length is not None
+        has_ipv6 = ipv6_local_ip is not None and interface_index is not None
         context = None
-        if local_ip is not None and prefix_length is not None:
-            context = (local_ip, prefix_length, gateway, token)
+        if has_ipv4 or has_ipv6:
+            context = (
+                local_ip if has_ipv4 else None,
+                prefix_length if has_ipv4 else None,
+                gateway if has_ipv4 else None,
+                token,
+                ipv6_local_ip if has_ipv6 else None,
+                interface_index if has_ipv6 else None,
+            )
         with self._lock:
             if context == self._context:
                 return
@@ -439,7 +455,7 @@ class IPv4DiscoveryWorker:
             self._stop.clear()
             self._wake.set()
             self._thread = threading.Thread(
-                target=self._run, name="netfather-ipv4-discovery", daemon=True
+                target=self._run, name="netfather-local-discovery", daemon=True
             )
             self._thread.start()
 
@@ -474,28 +490,51 @@ class IPv4DiscoveryWorker:
                 self._wake.wait()
                 continue
 
-            local_ip, prefix_length, gateway, token = context
+            (
+                local_ip,
+                prefix_length,
+                gateway,
+                token,
+                ipv6_local_ip,
+                interface_index,
+            ) = context
             try:
-                plan = plan_ipv4_discovery(local_ip, prefix_length, gateway)
+                plan = None
+                if local_ip is not None and prefix_length is not None:
+                    plan = plan_ipv4_discovery(local_ip, prefix_length, gateway)
+
                 warnings: list[str] = []
                 addresses: set[str] = set()
                 attempted = 0
 
-                if not plan.enabled:
+                if plan is not None and not plan.enabled:
                     warnings.append(
-                        "IPv4 address sweep skipped: " + (plan.skipped_reason or "unsupported network")
+                        "IPv4 address sweep skipped: "
+                        + (plan.skipped_reason or "unsupported network")
                     )
 
-                # Standard multicast discovery runs even when an address-by-address
-                # sweep is too large or the ICMP ping socket is unavailable.
-                try:
-                    services: ServiceDiscoverySummary = self.service_runner(
-                        local_ip, prefix_length, stop_event=cancel
-                    )
-                    addresses.update(services.addresses)
-                    warnings.extend(services.warnings)
-                except (OSError, ValueError) as exc:
-                    warnings.append(f"Local service discovery unavailable: {exc}")
+                # Standard IPv4 multicast discovery runs even when an
+                # address-by-address sweep is too large or ICMP is unavailable.
+                if plan is not None:
+                    try:
+                        services: ServiceDiscoverySummary = self.service_runner(
+                            local_ip, prefix_length, stop_event=cancel
+                        )
+                        addresses.update(services.addresses)
+                        warnings.extend(services.warnings)
+                    except (OSError, ValueError) as exc:
+                        warnings.append(f"Local service discovery unavailable: {exc}")
+
+                # IPv6 is discovered on-link only. Never enumerate an IPv6 prefix.
+                if ipv6_local_ip is not None and interface_index is not None:
+                    try:
+                        addresses.update(
+                            self.ipv6_probe_runner(
+                                ipv6_local_ip, interface_index, stop_event=cancel
+                            )
+                        )
+                    except (OSError, ValueError) as exc:
+                        warnings.append(f"ICMPv6 discovery unavailable: {exc}")
 
                 if addresses or warnings:
                     with self._lock:
@@ -512,12 +551,12 @@ class IPv4DiscoveryWorker:
                                     ),
                                 )),
                                 attempted=0,
-                                warnings=tuple(warnings),
+                                warnings=tuple(dict.fromkeys(warnings)),
                             ),
                             None,
                         )
 
-                if plan.enabled and not cancel.is_set() and not self._stop.is_set():
+                if plan is not None and plan.enabled and not cancel.is_set() and not self._stop.is_set():
                     try:
                         probe_summary = self.probe_runner(
                             local_ip, plan.targets, stop_event=cancel

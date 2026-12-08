@@ -339,3 +339,28 @@ def test_ipv6_all_nodes_probe_rejects_non_link_local_source_before_socket_creati
         probe_ipv6_all_nodes(
             "2001:db8::10", 7, socket_factory=forbidden_socket
         )
+
+
+def test_ipv6_only_discovery_worker_publishes_multicast_results():
+    import threading
+
+    finished = threading.Event()
+    delivered = []
+
+    worker = IPv4DiscoveryWorker(
+        lambda token, summary, error: (delivered.append((token, summary, error)), finished.set()),
+        interval_seconds=60,
+        service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
+        ipv6_probe_runner=lambda local, index, *, stop_event: ("fe80::20",),
+    )
+    worker.set_context(
+        None, None, None, "ipv6-only",
+        ipv6_local_ip="fe80::10", interface_index=7,
+    )
+    worker.start()
+    assert finished.wait(2)
+    worker.stop()
+
+    assert delivered == [
+        ("ipv6-only", ProbeSummary(("fe80::20",), attempted=0), None)
+    ]
