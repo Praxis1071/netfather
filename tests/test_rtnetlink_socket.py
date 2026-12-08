@@ -112,3 +112,29 @@ def test_kernel_snapshot_contains_loopback_interface():
     snapshot = rtnetlink.RtnetlinkClient(timeout=2.0).get_snapshot()
 
     assert any(link.name == "lo" for link in snapshot.links)
+
+
+def test_event_socket_receive_keeps_local_reference_when_closed_during_timeout_setup():
+    monitor = rtnetlink.RtnetlinkEventSocket()
+
+    class CloseDuringTimeoutSocket:
+        def __init__(self):
+            self.closed = False
+
+        def settimeout(self, _timeout):
+            monitor.close()
+
+        def recvfrom(self, _size):
+            raise OSError("socket closed during receive")
+
+        def close(self):
+            self.closed = True
+
+    fake = CloseDuringTimeoutSocket()
+    monitor._socket = fake
+
+    with pytest.raises(OSError, match="socket closed during receive"):
+        monitor.receive(timeout=0.1)
+
+    assert fake.closed
+    assert monitor._socket is None

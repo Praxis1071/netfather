@@ -526,11 +526,14 @@ class RtnetlinkEventSocket:
         self._socket = sock
 
     def receive(self, timeout: float | None = None) -> tuple[NetlinkMessage, ...]:
-        if self._socket is None:
+        # Keep one stable reference: close() may clear self._socket from the
+        # controller thread while this worker is preparing or doing a receive.
+        sock = self._socket
+        if sock is None:
             raise RuntimeError("Event socket is not open")
-        self._socket.settimeout(timeout)
+        sock.settimeout(timeout)
         try:
-            datagram, sender = self._socket.recvfrom(self.max_datagram)
+            datagram, sender = sock.recvfrom(self.max_datagram)
         except socket.timeout:
             return ()
         if sender and sender[0] != 0:
