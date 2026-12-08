@@ -169,15 +169,15 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 
 ## 7. Güncel durum — 2026-12-08
 
-- Güncel main commit: a71419995e4948a4f2902522eb29923717e6f729.
-- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48024226845.
-- Python 3.12, 3.13 ve 3.14: her birinde 98 passed, 4 skipped.
+- Güncel main commit (bu kayıt öncesi): 1f9f653c39e37af466c4353e996b7eb1cf7ddb28.
+- Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48025677991.
+- Python 3.12, 3.13 ve 3.14: her birinde 99 passed, 4 skipped.
 - Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox NETLINK_ROUTE smoke testleri başarılı.
 - Rtnetlink adres parser'ı genişletilmiş IFA_FLAGS alanını koruyor; geçici/DAD başarısız IPv6 adresleri kullanılabilir adres seçiminden çıkarılıyor.
 - Deprecated IPv6 adresi tek aday değilse, adres seçimi deprecated olmayan adrese öncelik veriyor.
 - Neighbor kimliği, MAC bilgisinin sonradan gelmesi veya geçici olarak eksik olması durumunda mevcut IP kaydıyla eşleştiriliyor; MAC değiştiğinde aynı IP eski kayıttan ayrılıyor ve belirsiz lladdr'siz olaylarda kimlik tahmini yapılmıyor.
 - RTM_DELNEIGH adres eşlemesini kaldırıyor fakat cihazın son görülme kaydını ve muhafazakâr presence durumunu koruyor; FAILED/INCOMPLETE olayları yeni IP/MAC sahipliği oluşturmuyor.
-- Aşama 2 kod tarafında adres seçimi, neighbor kimliği ve silme olayları için ilk düzeltmeler/testler tamamlandı; gerçek host testleri henüz yapılmadı.
+- Aşama 2 kod tarafında adres seçimi, neighbor kimliği, silme olayları, interface index lifecycle ve DHCP aynı-subnet adres yenilemesinde kayıt devamlılığı için ilk düzeltmeler/testler tamamlandı; gerçek host testleri henüz yapılmadı.
 
 **Sıradaki öncelik:** Aşama 2'de gerçek CachyOS/Arch host üzerinde Ethernet/Wi-Fi, IPv4/IPv6, DHCP ve interface değişimi doğrulaması. Bu testler mock/CI ile tamamlanmış sayılmayacak.
 
@@ -392,3 +392,19 @@ Mevcut keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. Kod de
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48025232592 — Python 3.12/3.13/3.14, sistem Python, GTK4 ve Flatpak build/sandbox işleri başarılı.
 - Her Python sürümünde test özeti: 99 passed, 4 skipped.
 - Sınır: CI, arayüzün gerçek cihazda silinip yeniden oluşturulması veya aynı isimle geri gelmesi senaryosunun gerçek host doğrulaması değildir. CachyOS/Arch üzerinde Wi-Fi yeniden bağlanması, USB/Ethernet aygıt çıkarıp takma ve gerçek DHCP geçişi ayrıca test edilmelidir.
+
+
+### On dördüncü geliştirme kaydı — DHCP adres yenilemesinde gerçek controller reconciliation testi
+
+- Önceki test yalnızca _context_for() çıktılarının aynı kaldığını karşılaştırıyordu; controller'ın gerçek snapshot akışında cihaz kaydını koruduğunu doğrulamıyordu.
+- Test, iki ardışık NetlinkSnapshot üzerinden gerçek _reconcile() akışını çalıştıracak şekilde güçlendirildi. İlk snapshot'ta wlan0/ifindex 3, 192.168.1.10/24, gateway 192.168.1.1 ve REACHABLE komşu bulunur. İkinci snapshot aynı interface/subnet/gateway bağlamında yerel IP'yi 192.168.1.99 yapar ve komşu kaydını içermez.
+- Doğrulamalar: yeni local IP snapshot'a yansır; cihaz kaydı aynı nesne olarak korunur; komşunun adresi kayıtta kalır; status online kalır.
+- Teknik dayanak: RTM_NEWADDR/RTM_DELADDR, arayüze bağlı IP adresinin eklenmesi/kaldırılması bildirimleridir. DHCP yenilemesinin her zaman aynı IP'yi vereceği varsayılmaz; test aynı alt ağdaki yerel IP değişimini simüle eder.
+- Kaynaklar:
+  - https://man7.org/linux/man-pages/man7/rtnetlink.7.html
+  - https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/NetworkManager-dispatcher.html
+- Değişen dosya: tests/test_monitoring_controller.py.
+- Test commit'i: 1f9f653c39e37af466c4353e996b7eb1cf7ddb28.
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48025677991.
+- Python 3.12/3.13/3.14 testlerinin her birinde 99 passed, 4 skipped; sistem Python entry-point, GTK4 ve Flatpak build/sandbox işleri de başarılı.
+- Sınır: Bu, fake client ile iki snapshot arasındaki controller reconciliation regresyon testidir; gerçek DHCP lease renewal veya gerçek ağ üzerinde test değildir.
