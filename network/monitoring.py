@@ -345,7 +345,7 @@ class MonitoringController:
         identity = neighbor.mac or neighbor.address
         return f"{neighbor.interface_index}:{identity.lower()}"
 
-    def _apply_neighbor(self, neighbor: NeighborInfo, now: float, *, from_scan: bool = False) -> None:
+    def _apply_neighbor(self, neighbor: NeighborInfo, now: float, *, from_scan: bool = True) -> None:
         # Proxy ARP/NDP entries represent addresses answered on behalf of
         # another host, not a device observed on this local network.
         if neighbor.flags & NTF_PROXY:
