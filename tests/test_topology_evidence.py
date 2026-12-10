@@ -19,6 +19,7 @@ def test_topology_uses_only_gateway_and_observed_neighbor_snapshot():
                 state="REACHABLE",
                 status="online",
                 last_seen=None,
+                discovery_method="ARP",
             ),
             MonitoredDevice(
                 key="3:192.168.1.21",
@@ -41,6 +42,7 @@ def test_topology_uses_only_gateway_and_observed_neighbor_snapshot():
     unknown = next(node for node in topology.nodes if node.mac is None and node.kind == "device")
     assert online.status == "online"
     assert online.ip == "192.168.1.20"
+    assert online.discovery_method == "ARP"
     assert unknown.status == "unknown"
     assert len(topology.edges) == 2
     assert all(edge.evidence == "kernel-neighbor-table" for edge in topology.edges)
