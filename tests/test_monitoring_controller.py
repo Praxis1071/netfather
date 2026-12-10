@@ -32,7 +32,7 @@ def _neighbor(ip, state, *, mac="aa:bb:cc:dd:ee:01", interface="wlan0"):
     )
 
 
-def test_controller_exposes_reachable_and_unknown_cache_records():
+def test_controller_exposes_scan_confirmed_reachable_and_unknown_records():
     controller = MonitoringController()
     controller._context = ("wlan0", "192.168.1.0/24", "192.168.1.1")
     controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0, from_scan=True)
