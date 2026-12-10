@@ -17,8 +17,6 @@ class TopologyNode:
     detail: str = ""
     evidence: str = "unknown"
     mac: str | None = None
-    hostname: str | None = None
-    vendor: str | None = None
     interface: str | None = None
     last_seen: object | None = None
     status: str = "unknown"
@@ -59,7 +57,6 @@ def build_topology(snapshot: MonitoringSnapshot) -> NetworkTopology:
             key=f"device:{device.key}",
             label=device.label,
             kind="device",
-            hostname=device.hostname,
             ip=device.ip,
             online=device.status == "online",
             detail=device.state,

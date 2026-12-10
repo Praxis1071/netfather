@@ -6,7 +6,6 @@ from network.discovery import (
     DEFAULT_MAX_TARGETS,
     IPv4DiscoveryWorker,
     ProbeSummary,
-    ServiceDiscoverySummary,
     plan_ipv4_discovery,
 )
 
@@ -177,7 +176,6 @@ def test_periodic_worker_runs_plan_off_caller_thread_and_stops_cleanly():
 
     worker = IPv4DiscoveryWorker(
         on_result, interval_seconds=60, probe_runner=fake_probe,
-        service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
     )
     worker.set_context("192.0.2.1", 29, None, token=("wlan0", 4))
     worker.start()
@@ -210,7 +208,6 @@ def test_periodic_worker_cancels_old_context_and_ignores_its_results():
         lambda token, summary, error: delivered.append((token, summary, error)),
         interval_seconds=60,
         probe_runner=fake_probe,
-        service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
     )
     worker.set_context("192.0.2.1", 29, None, token="old")
     worker.start()
@@ -233,7 +230,6 @@ def test_discovery_worker_stop_wakeup_is_race_safe_without_network_context():
         worker = IPv4DiscoveryWorker(
             lambda *_args: None,
             interval_seconds=60,
-            service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
         )
         worker.start()
         worker.stop()
@@ -350,8 +346,6 @@ def test_ipv6_only_discovery_worker_publishes_multicast_results():
     worker = IPv4DiscoveryWorker(
         lambda token, summary, error: (delivered.append((token, summary, error)), finished.set()),
         interval_seconds=60,
-        service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
-        ipv6_service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
         ipv6_probe_runner=lambda local, index, *, stop_event: ("fe80::20",),
     )
     worker.set_context(
@@ -411,8 +405,6 @@ def test_discovery_worker_publishes_arp_neighbors_after_active_ipv4_sweep():
         lambda token, summary, error: (delivered.append((token, summary, error)), finished.set()),
         interval_seconds=60,
         probe_runner=lambda *_args, **_kwargs: ProbeSummary((), attempted=1),
-        service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
-        ipv6_service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
         neighbor_runner=lambda index, targets: (neighbor,),
     )
     worker.set_context(

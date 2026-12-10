@@ -1,7 +1,5 @@
 """Bounded local-network discovery using unprivileged Linux ping sockets.
 
-IPv4 address sweeps, IPv6 link-local multicast probes, and standard mDNS/SSDP/
-WS-Discovery requests complement the passive rtnetlink neighbor monitor.
 No raw sockets, privileged operations, or IPv6 prefix enumeration are used.
 """
 from __future__ import annotations
@@ -15,11 +13,6 @@ import time
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
-from network.protocol_discovery import (
-    ServiceDiscoverySummary,
-    discover_ipv4_services,
-    discover_ipv6_services,
-)
 from network.rtnetlink import AF_INET, NTF_PROXY, NUD_REACHABLE, NeighborInfo, RtnetlinkClient
 
 
@@ -46,7 +39,7 @@ class IPv4DiscoveryPlan:
 
 @dataclass(frozen=True, slots=True)
 class ProbeSummary:
-    """Positive evidence from bounded ICMP and local service discovery."""
+    """Positive evidence from bounded probes and ARP neighbor discovery."""
 
     responsive: tuple[str, ...]
     attempted: int
@@ -436,9 +429,7 @@ class IPv4DiscoveryWorker:
         *,
         interval_seconds: float = 30.0,
         probe_runner: Callable = probe_ipv4_targets,
-        service_runner: Callable = discover_ipv4_services,
         ipv6_probe_runner: Callable = probe_ipv6_all_nodes,
-        ipv6_service_runner: Callable = discover_ipv6_services,
         neighbor_runner: Callable = collect_ipv4_neighbors,
     ) -> None:
         if interval_seconds <= 0:
@@ -446,9 +437,7 @@ class IPv4DiscoveryWorker:
         self.on_result = on_result
         self.interval_seconds = interval_seconds
         self.probe_runner = probe_runner
-        self.service_runner = service_runner
         self.ipv6_probe_runner = ipv6_probe_runner
-        self.ipv6_service_runner = ipv6_service_runner
         self.neighbor_runner = neighbor_runner
         self._lock = threading.RLock()
         self._context: tuple[
@@ -549,7 +538,6 @@ class IPv4DiscoveryWorker:
 
                 warnings: list[str] = []
                 addresses: set[str] = set()
-                hostnames: dict[str, str] = {}
                 attempted = 0
                 arp_neighbors: tuple[NeighborInfo, ...] = ()
 
@@ -559,30 +547,8 @@ class IPv4DiscoveryWorker:
                         + (plan.skipped_reason or "unsupported network")
                     )
 
-                # Standard IPv4 multicast discovery runs even when an
-                # address-by-address sweep is too large or ICMP is unavailable.
-                if plan is not None:
-                    try:
-                        services: ServiceDiscoverySummary = self.service_runner(
-                            local_ip, prefix_length, stop_event=cancel
-                        )
-                        addresses.update(services.addresses)
-                        hostnames.update(services.hostnames)
-                        warnings.extend(services.warnings)
-                    except (OSError, ValueError) as exc:
-                        warnings.append(f"Local service discovery unavailable: {exc}")
-
-                # IPv6 is discovered on-link only. Never enumerate an IPv6 prefix.
+                # IPv6 is link-local only; never enumerate an IPv6 prefix.
                 if ipv6_local_ip is not None and interface_index is not None:
-                    try:
-                        ipv6_services: ServiceDiscoverySummary = self.ipv6_service_runner(
-                            ipv6_local_ip, interface_index, stop_event=cancel
-                        )
-                        addresses.update(ipv6_services.addresses)
-                        hostnames.update(ipv6_services.hostnames)
-                        warnings.extend(ipv6_services.warnings)
-                    except (OSError, ValueError) as exc:
-                        warnings.append(f"IPv6 service discovery unavailable: {exc}")
                     try:
                         addresses.update(
                             self.ipv6_probe_runner(
@@ -592,7 +558,7 @@ class IPv4DiscoveryWorker:
                     except (OSError, ValueError) as exc:
                         warnings.append(f"ICMPv6 discovery unavailable: {exc}")
 
-                if addresses or warnings or hostnames:
+                if addresses or warnings:
                     with self._lock:
                         current = self._context
                     if current == context and not cancel.is_set() and not self._stop.is_set():
@@ -647,7 +613,6 @@ class IPv4DiscoveryWorker:
                                     )),
                                     attempted=attempted,
                                     warnings=tuple(dict.fromkeys(warnings)),
-                                    hostnames=tuple(sorted(hostnames.items())),
                                     neighbors=arp_neighbors,
                                 ),
                                 None,

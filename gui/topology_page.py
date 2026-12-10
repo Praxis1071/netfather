@@ -440,8 +440,6 @@ class TopologyPage(Gtk.Box):
         details = [
             (tr("IP address"), node.ip),
             (tr("MAC address"), node.mac),
-            (tr("Hostname"), node.hostname),
-            (tr("Manufacturer"), node.vendor),
             (tr("Network interface"), node.interface),
             (tr("Last seen"), self._format_time(node.last_seen)),
             (tr("Neighbor state"), node.detail),

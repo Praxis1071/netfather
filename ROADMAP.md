@@ -21,11 +21,10 @@ NetFather, kullanıcının kendi yerel ağındaki cihazların gözlemlenebilir d
 - İzleme kullanıcı tarafından başlatılır ve durdurulur.
 - Yalnızca Türkçe ve İngilizce desteklenir.
 - Arayüz sade, tutarlı, akıcı ve düşük kaynak tüketimli olur.
-- Uygulama normal kullanıcı yetkisiyle çalışır; root/pkexec/raw packet socket gerektirmez. Aktif keşif yalnızca işletim sistemi izin veriyorsa ayrıcalıksız ICMP datagram/ping socket veya normal UDP/IPv6 socket davranışı kullanır; izin yoksa pasif izlemeye düşer.
+- Uygulama normal kullanıcı yetkisiyle çalışır; root/pkexec/raw packet socket gerektirmez. Aktif keşif, işletim sistemi izin veriyorsa ayrıcalıksız ICMP datagram/ping socket kullanır; izin yoksa pasif izlemeye düşer.
 - Ağ envanteri yerel kalır; uzaktaki servislere gönderilmez.
 - Harita fiziksel kablolama veya kesin L2 topolojisi iddiasında bulunmaz.
 
-**Keşif gerçeği:** Linux neighbor tablosu yalnızca kernel'in öğrendiği ARP/NDP komşularını gösterir. Bu nedenle kontrollü aktif keşif eklenecektir. IPv4 için yalnızca seçili arayüzün doğrudan bağlı olduğu on-link subnet hedefleri, katı adres/saniye ve toplam hedef sınırlarıyla yoklanır. ICMP yanıtı vermeyen cihazlar yalnızca sessiz oldukları için offline sayılmaz. IPv6 için geniş prefix brute-force yapılmaz; NDP neighbor cache/event'leri, link-local ICMPv6 all-nodes multicast ve IPv6 mDNS/DNS-SD kullanılır. Keşif hiçbir zaman varsayılan ağ geçidinin arkasındaki uzak ağlara veya internet geneline yönelmez.
 
 ## 2. Mevcut temel
 
@@ -75,10 +74,6 @@ Mevcut pasif keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. 
 - [x] **Yük sınırları:** tur başına en fazla 4096 hedef, 64 probe/saniye, 64 eşzamanlı istek ve 0.8 saniye yanıt süresi kullanılır; probe döngüsü iptal edilebilir.
 - [x] **Presence semantiği:** pozitif ICMP/neighbor kanıtı online yapar; timeout tek başına offline yapmaz; kanıt eskidiğinde unknown'a döner. Mevcut NUD_FAILED açık negatif kanıtı korunur.
 - [x] **IPv6 aktif keşif:** NDP cache/event gözlemiyle birlikte link-local ICMPv6 Echo all-nodes multicast (ff02::1) uygulanır; yanıt sıra numarası ve ingress interface index ile doğrulanır. IPv6 prefix brute-force yapılmaz.
-- [x] **Protokol tabanlı keşif:** mDNS/DNS-SD IPv4 ve IPv6 üzerinde; SSDP/UPnP ve WS-Discovery IPv4 üzerinde uygulanır. Yalnızca kendini ilan eden servis/cihazlar bulunur; TCP/UDP port taraması yapılmaz.
-- [ ] **IPv6 protokol kapsamını genişlet:** ihtiyaç ve gerçek ağ testleri doğrularsa SSDP/UPnP ve WS-Discovery IPv6 multicast desteğini ekle.
-- [x] **mDNS hostname zenginleştirmesi:** A/AAAA kayıtlarının owner adı IP ile eşleştirilir; hostname keşif işçisinden controller'a, cihaz modeline ve harita detaylarına taşınır. Belirsiz IP eşleşmesinde isim uygulanmaz.
-- [ ] **SSDP/WS-Discovery cihaz metadata'sı:** USN, SERVER, ST, WSD Types/XAddrs gibi ilan edilmiş metadata'yı sınırlı ve güvenli biçimde göster; uzak URL'leri otomatik fetch etme ve metadata'yı kalıcı cihaz kimliği sayma.
 - [x] **ARP tabanlı IPv4 cihaz keşfi:** aktif IPv4 sweep sırasında Linux kernel'in ARP çözümlemesiyle öğrendiği, seçili arayüzdeki NUD_REACHABLE komşuları tarama hedefleriyle eşleştir; ICMP Echo yanıtı vermeyen ama ARP yanıtı veren cihazları MAC adresleriyle envantere ekle. AF_PACKET/CAP_NET_RAW/root gerekmez; normal ping datagram soketi ARP çözümlemesini tetikler.
 - [ ] **Gerçek ağ doğrulaması:** ping kapalı fakat ARP açık cihaz, ICMP filtreleyen cihaz, uyuyan cihaz, DHCP değişimi, Wi-Fi roaming ve Flatpak sandbox senaryolarını gerçek hostta dene.
 
@@ -186,13 +181,10 @@ Mevcut pasif keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. 
 - Aşama 1 tamamlandı; son tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48072250453.
 - Python 3.12, 3.13 ve 3.14: her birinde 153 passed, 4 skipped.
 - Sistem Python entry-point, GTK4 canlı harita/lifecycle ve GNOME 51 Flatpak build + sandbox smoke testleri başarılı. README keşif kapsamı ve gerçek ağ sınırlamalarıyla güncellendi.
-- IPv6 SSDP/UPnP ve WS-Discovery için arayüz kapsamı, hop-limit, yanıt korelasyonu ve parser regresyon testleri eklendi.
-- mDNS A/AAAA kayıtlarından IP-hostname eşleştirmesi çıkarılır; hostname sadece aynı arayüzdeki tekil cihaz kaydına uygulanır. Topoloji etiketi ve detay paneli hostname'i kullanır; `.local` soneki görsel etiketten kaldırılır.
 - Rtnetlink link/address/route/neighbor gözlemi ve mevcut cihaz kimliği/presence düzeltmeleri korunuyor.
 - IPv4 aktif keşif: on-link subnet planlayıcısı, 4096 hedef sınırı, 64 probe/saniye, 64 eşzamanlı istek ve 0.8 saniye yanıt süresi.
 - ICMPv4 ve ICMPv6 için ayrıcalıksız Linux ping datagram socket'leri runtime'da deneniyor; raw socket, root veya pkexec gerekmiyor. Yetki/socket yoksa aktif probe başarısızlığı uyarı olarak raporlanıyor ve pasif gözlem sürüyor.
 - IPv6 aktif keşif link-local kaynak adresiyle ff02::1 all-nodes multicast üzerinden yapılıyor; /64 adres taraması yok. Yanıtlar sıra numarası ve gelen arayüz indeksiyle doğrulanıyor.
-- mDNS/DNS-SD IPv4 ve IPv6 multicast üzerinde; SSDP/UPnP ve WS-Discovery hem IPv4 hem IPv6 üzerinde çalışıyor. IPv6 SSDP/WS-Discovery FF02::C grubunu kullanır ve ingress interface index doğrulanır. Bu protokoller port taraması yapmadan yalnızca kendini ilan eden cihazları keşfedebilir.
 - Keşif worker'ı GTK ve rtnetlink event döngüsünden ayrı çalışıyor; 30 saniyelik periyodik turları var. DHCP/IP değişimi, interface değişimi ve eski keşif bağlamından gelen sonuçlar için iptal ve token doğrulaması mevcut.
 - Worker kapatma/wakeup yarış durumu ve aynı subnet içinde DHCP adresi değiştiğinde eski sonuçların sızması için regresyon testleri eklendi.
 - Online durumu yalnızca pozitif ICMP/neighbor kanıtıyla güçlenir. Tek timeout cihazı offline yapmaz; kanıt eskidiğinde unknown'a döner.
@@ -546,7 +538,6 @@ Bu kayıt yalnızca kapsam ve mimari kararını belgeler; henüz aktif probe run
 - Değişen dosyalar: `network/discovery.py`, `network/monitoring.py`, `gui/topology_page.py`, `tests/test_discovery.py`, `tests/test_monitoring_controller.py`, `core/locales/en.json`, `core/locales/tr.json`.
 - Ana commit: `1e7413c9f1744844791e2a65b7f9b69b6b49e067`.
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48034387837 — Python 3.12/3.13/3.14 her birinde 124 passed, 4 skipped; sistem Python, GTK4 ve Flatpak build/sandbox işleri başarılı.
-- **Henüz doğrulanmayanlar:** gerçek CachyOS/Arch Wi-Fi/Ethernet LAN taraması; ICMP socket izninin farklı ping_group_range ayarlarında davranışı; IPv6 aktif keşif; mDNS/DNS-SD, SSDP ve WS-Discovery. CI testleri gerçek ev ağı cihaz envanteri testi değildir.
 - Sonraki adım: CachyOS üzerinde gerçek ağ doğrulaması için test planı ve socket yetenek raporu; ardından IPv6 ve protokol tabanlı yerel-link keşif katmanları.
 
 

@@ -924,28 +924,6 @@ def test_active_probe_result_enters_inventory_and_is_promoted_to_mac_identity():
     assert snapshot.devices[0].addresses == ("192.168.1.20",)
 
 
-def test_discovery_hostname_is_attached_to_matching_device_snapshot():
-    controller = MonitoringController()
-    controller._active_interface = "wlan0"
-    controller._active_interface_index = 3
-    controller._discovery_context_token = "context"
-    controller._discovery_results.put((
-        "context",
-        ProbeSummary(
-            ("192.168.1.20",),
-            attempted=0,
-            hostnames=(("192.168.1.20", "printer.local"),),
-        ),
-        None,
-    ))
-
-    controller._drain_discovery_results()
-
-    device = controller.snapshot.devices[0]
-    assert device.hostname == "printer.local"
-    assert device.label == "printer"
-
-
 def test_active_probe_timeout_never_marks_device_offline():
     controller = MonitoringController(offline_after_seconds=45)
     controller._active_interface = "wlan0"

@@ -1,101 +1,73 @@
-# Real-network validation guide
+# Gerçek ağ doğrulama kılavuzu
 
-This guide is for validating NetFather on a real CachyOS/Arch Linux LAN. CI and mocked socket tests do not prove that a particular router, phone, printer or IoT device will answer discovery requests.
+Bu kılavuz NetFather'ı gerçek bir CachyOS/Arch Linux yerel ağında doğrulamak içindir. CI ve sahte soket testleri, evindeki telefonun, bilgisayarın veya IoT cihazının ARP yanıtı vereceğini kanıtlamaz.
 
-## Safety and scope
+## Güvenlik ve kapsam
 
-- Run NetFather as the normal desktop user; do not use sudo, pkexec or elevated capabilities.
-- Test only a LAN you own or are authorized to monitor.
-- Do not add port scans, service probes outside the discovery protocols, packet capture or firewall changes to this test.
-- A missing response is not proof that a device is offline. Record the device as not discovered by that method.
-- Do not publish unredacted IP, MAC, hostname, serial number or device UUID values in issue reports.
+- NetFather'ı normal masaüstü kullanıcısıyla çalıştır; sudo, pkexec veya capability verme.
+- Yalnızca sahibi olduğun veya izleme iznin bulunan yerel ağı test et.
+- Port taraması, paket yakalama, firewall değişikliği veya uzak ağ taraması yapma.
+- Tek bir yanıt alamamak cihazın çevrimdışı olduğunu kanıtlamaz.
+- Paylaşacağın çıktılarda gerçek IP ve MAC adreslerini maskele.
 
-## 1. Record the test environment
+## 1. Ağ bilgilerini kaydet
 
-Choose one interface at a time (Ethernet first, then Wi-Fi). Replace IFACE with the interface name from ip -br link.
-
-\`\`\`bash
+```bash
 ip -br link
-ip -4 address show dev IFACE
-ip -6 address show dev IFACE scope link
+ip -4 address
 ip -4 route show default
-ip -6 route show default
-ip neigh show dev IFACE
-ip -6 neigh show dev IFACE
-\`\`\`
+ip neigh
+cat /proc/sys/net/ipv4/ping_group_range
+```
 
-Record:
-- Distribution and kernel version (cat /etc/os-release, uname -r)
-- Interface name and whether it is Ethernet or Wi-Fi
-- IPv4 subnet/prefix and gateway
-- Whether the interface has a link-local IPv6 address
-- Whether the LAN contains at least two other devices you can identify
+Ethernet veya Wi-Fi arayüzünün adını, IPv4 adres/prefix bilgisini ve ağ geçidini not et. Ham çıktıyı herkese açık paylaşma.
 
-Do not paste raw output publicly; redact addresses and hardware identifiers first.
+## 2. Gerçek aktif tarama
 
-## 2. Direct-run discovery test
+Depo kök dizininden çalıştır:
 
-From the repository root:
-
-\`\`\`bash
+```bash
 python3 netfather.py
-\`\`\`
+```
 
-1. Start **Live Monitor** and wait at least 60 seconds so two discovery cycles can complete.
-2. Confirm the gateway and the current host are not incorrectly listed as remote devices.
-3. Compare discovered devices against the router's connected-client list and devices you can independently identify.
-4. For each device, note which evidence is visible: neighbor table, ICMP reply, mDNS/DNS-SD, SSDP/UPnP or WS-Discovery.
-5. Check that mDNS names appear as labels when the device advertises an A/AAAA record with a .local owner name.
-6. Stop monitoring, start it again, and verify that results from the previous run do not reappear unexpectedly.
+1. Canlı İzle'yi başlat ve ilk tarama turunun tamamlanmasını bekle.
+2. NetFather, seçili arayüzün doğrudan bağlı IPv4 alt ağındaki hedef adresleri sırayla yoklar.
+3. Her hedefe gönderilen ICMP datagramı Linux çekirdeğinde ARP çözümlemesini tetikler.
+4. ARP yanıtı veren cihazlar, ICMP Echo yanıtı vermeseler bile MAC/IP bilgileriyle bulunabilmelidir.
+5. Bulunan cihazları router'ın bağlı istemci listesi ve tanıdığın cihazlarla karşılaştır.
+6. İzlemeyi durdurup yeniden başlat; eski ağ bağlamından kalan sonuçların taşınmadığını doğrula.
 
-## 3. Device behavior matrix
+## 3. Cihaz davranış testleri
 
-Use at least one known device for each applicable case.
-
-| Scenario | What to verify |
+| Senaryo | Beklenen davranış |
 |---|---|
-| Device responds to ICMP | It appears as online after a positive Echo Reply |
-| Device blocks ICMP but advertises mDNS/SSDP/WSD | It can still appear through the relevant discovery protocol |
-| Device is asleep or powered off | One timeout does not mark it offline |
-| Device reconnects | It is rediscovered without duplicating its identity unnecessarily |
-| DHCP renews or the local address changes | Old-subnet results do not leak into the new context |
-| IPv6 link-local is available | IPv6 multicast replies are accepted only from the selected interface |
-| Multicast is blocked by Wi-Fi/AP isolation | A clear limitation is recorded; no false offline state is inferred |
-| Device uses MAC randomization | The UI does not claim a stable physical identity based on IP alone |
+| Cihaz ICMP Echo ve ARP yanıtı veriyor | Aktif taramada IP/MAC ile bulunur |
+| Cihaz ICMP Echo'yu engelliyor ama ARP yanıtı veriyor | Echo yanıtı olmasa da ARP üzerinden bulunur |
+| Cihaz ARP'yi de engelliyor veya AP istemci izolasyonu kullanıyor | Keşfedilemeyebilir; otomatik çevrimdışı sayılmaz |
+| Cihaz uykuya geçiyor veya kapanıyor | Tek timeout çevrimdışı kararı üretmez |
+| Cihaz yeniden bağlanıyor | Yeni ARP kanıtıyla tekrar görünür |
+| DHCP adresi değişiyor | Eski ağ bağlamının sonuçları yeni ağa karışmaz |
+| Wi-Fi/Ethernet arayüzü değişiyor | Tarama yeni aktif arayüzü izler |
 
-## 4. Network transition tests
+## 4. Flatpak doğrulaması
 
-Perform these only when it is safe to interrupt the test machine's connectivity:
+Flatpak manifestiyle kurup normal kullanıcı olarak çalıştır. 2. ve 3. bölümlerdeki testleri tekrarla. CI, Flatpak build/install ve NETLINK_ROUTE erişimini doğrular; gerçek ev ağı cihazlarının keşfedildiğini kanıtlamaz.
 
-- Disconnect and reconnect Ethernet.
-- Disconnect and reconnect Wi-Fi.
-- Move between two authorized Wi-Fi access points if roaming is available.
-- Renew the DHCP lease using the network manager's normal UI.
-- Change the default route by switching networks.
+Ping socket izni kullanılamıyorsa NetFather uyarı vermeli ve pasif gözleme düşmelidir. Sorunu çözmek için geniş sandbox izinleri veya root yetkisi ekleme.
 
-After each transition, check that the map follows the active interface and that delayed results from the old interface are ignored.
+## 5. Sonuç kaydı
 
-## 5. Flatpak test
-
-After building/installing the current manifest, launch the Flatpak as the normal user and repeat sections 2–4. CI currently verifies build/install, GTK imports and NETLINK_ROUTE access inside the sandbox; it does not replace this real-LAN check.
-
-If the Flatpak cannot observe a network event that the direct run can observe, record the exact difference before changing permissions. Do not grant broad permissions as a first workaround.
-
-## 6. Results template
-
-| Field | Result |
+| Alan | Sonuç |
 |---|---|
-| Date / time | |
-| Distribution / kernel | |
-| Interface type / name | |
-| IPv4 subnet / IPv6 link-local | |
-| Direct run or Flatpak | |
-| Known devices on the LAN | |
-| Devices discovered by NetFather | |
-| Methods that succeeded | |
-| Devices not discovered and their known behavior | |
-| DHCP/interface transition result | |
-| CPU/RAM after 30 minutes | |
-| Errors or warnings | |
+| Dağıtım / kernel | |
+| Arayüz türü / adı | |
+| IPv4 subnet / gateway | |
+| Doğrudan çalıştırma veya Flatpak | |
+| Bilinen LAN cihaz sayısı | |
+| NetFather'ın bulduğu cihaz sayısı | |
+| ICMP yanıtı kapalı cihaz ARP ile bulundu mu? | |
+| DHCP / arayüz geçişi sonucu | |
+| CPU / RAM (30 dakika) | |
+| Uyarılar | |
 
-A test is successful when observations are repeatable and presence states remain conservative—not when every device is found. Devices that do not answer ICMP, do not participate in multicast discovery, or are isolated by the access point may be inherently invisible to these methods.
+Başarı ölçütü her cihazı bulmak değil; bulunan cihazların tekrarlanabilir biçimde doğru gösterilmesi ve yanıtsız cihazların yanlışlıkla çevrimdışı ilan edilmemesidir.

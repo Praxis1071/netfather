@@ -28,6 +28,8 @@ MonitoringController (GTK-independent)
        |
        +---- RtnetlinkClient: link/address/route/neighbor dumps
        +---- RtnetlinkEventSocket: kernel multicast notifications
+       +---- IPv4DiscoveryWorker: bounded on-link ICMP sweep + ARP result collection
+       +---- IPv6 link-local all-nodes probe (no prefix enumeration)
        +---- Presence grace period and network-context reconciliation
        |
        v
@@ -48,6 +50,7 @@ The controller owns the event socket and worker lifecycle. It publishes immutabl
 | `gui/` | Landing screen, live map, accessible device list and read-only details |
 | `network/rtnetlink.py` | Netlink wire-format parsing, kernel dump transport and event socket |
 | `network/interface.py` | Local interface, address and default-route projection |
+| `network/discovery.py` | Bounded IPv4 active sweep, ARP neighbor collection and IPv6 link-local discovery |
 | `network/monitoring.py` | Monitoring lifecycle, reconciliation, presence grace and immutable snapshots |
 | `network/topology.py` | Gateway-centered display projection |
 | `core/` | Minimal configuration, localization, logging and platform paths |
@@ -55,6 +58,7 @@ The controller owns the event socket and worker lifecycle. It publishes immutabl
 ## Rtnetlink transport
 
 - Uses Linux `AF_NETLINK / NETLINK_ROUTE`; no raw packet socket is used.
+- IPv4 discovery sends bounded ICMP datagrams to every eligible on-link address. The kernel resolves each Ethernet neighbor through ARP; NetFather collects matching NUD_REACHABLE entries for the scanned targets on the selected interface. This also discovers hosts that do not answer Echo Requests.
 - Link, address, route and neighbor dumps are requested sequentially.
 - Each dump uses a distinct sequence number and validates sender, sequence, kernel errors, completion and interrupted dumps.
 - Event subscription covers link, IPv4/IPv6 address, route and neighbor groups.
