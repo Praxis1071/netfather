@@ -20,6 +20,7 @@ from network.protocol_discovery import (
     discover_ipv4_services,
     discover_ipv6_services,
 )
+from network.rtnetlink import AF_INET, NTF_PROXY, NUD_REACHABLE, NeighborInfo, RtnetlinkClient
 
 
 DEFAULT_MAX_TARGETS = 4096
@@ -52,6 +53,7 @@ class ProbeSummary:
     cancelled: bool = False
     warnings: tuple[str, ...] = ()
     hostnames: tuple[tuple[str, str], ...] = ()
+    neighbors: tuple[NeighborInfo, ...] = ()
 
 
 class ProbeUnavailable(OSError):
@@ -257,6 +259,39 @@ def probe_ipv4_targets(
     )
 
 
+def collect_ipv4_neighbors(
+    interface_index: int,
+    targets: Iterable[str],
+    *,
+    client_factory: Callable[[], RtnetlinkClient] = RtnetlinkClient,
+) -> tuple[NeighborInfo, ...]:
+    """Collect ARP resolutions triggered by the active IPv4 sweep.
+
+    Linux resolves the Ethernet neighbor before delivering an ICMP Echo
+    Request. A host may ignore ICMP while still answering ARP, so a fresh
+    NUD_REACHABLE neighbor is positive LAN-presence evidence without an Echo
+    Reply. This reads rtnetlink; it does not require AF_PACKET, CAP_NET_RAW,
+    root, or system capability changes.
+    """
+    if interface_index < 1:
+        return ()
+    target_set = {str(ipaddress.IPv4Address(item)) for item in targets}
+    if not target_set:
+        return ()
+    snapshot = client_factory().get_snapshot()
+    found = {
+        (neighbor.address, neighbor.mac): neighbor
+        for neighbor in snapshot.neighbors
+        if neighbor.family == AF_INET
+        and neighbor.interface_index == interface_index
+        and neighbor.address in target_set
+        and neighbor.state == NUD_REACHABLE
+        and not neighbor.deleted
+        and not neighbor.flags & NTF_PROXY
+    }
+    return tuple(sorted(found.values(), key=lambda item: int(ipaddress.IPv4Address(item.address))))
+
+
 def build_ipv6_echo_request(sequence: int) -> bytes:
     """Build an ICMPv6 Echo Request header for a Linux ping datagram socket."""
     if not 0 <= sequence <= 0xFFFF:
@@ -404,6 +439,7 @@ class IPv4DiscoveryWorker:
         service_runner: Callable = discover_ipv4_services,
         ipv6_probe_runner: Callable = probe_ipv6_all_nodes,
         ipv6_service_runner: Callable = discover_ipv6_services,
+        neighbor_runner: Callable = collect_ipv4_neighbors,
     ) -> None:
         if interval_seconds <= 0:
             raise ValueError("discovery interval must be positive")
@@ -413,6 +449,7 @@ class IPv4DiscoveryWorker:
         self.service_runner = service_runner
         self.ipv6_probe_runner = ipv6_probe_runner
         self.ipv6_service_runner = ipv6_service_runner
+        self.neighbor_runner = neighbor_runner
         self._lock = threading.RLock()
         self._context: tuple[
             str | None, int | None, str | None, object, str | None, int | None
@@ -583,8 +620,22 @@ class IPv4DiscoveryWorker:
                         attempted = probe_summary.attempted
                         addresses.update(probe_summary.responsive)
                         warnings.extend(probe_summary.warnings)
+                        if not cancel.is_set() and interface_index is not None:
+                            try:
+                                neighbors = self.neighbor_runner(interface_index, plan.targets)
+                            except (OSError, ValueError) as exc:
+                                warnings.append(f"ARP neighbor discovery unavailable: {exc}")
+                            else:
+                                probe_summary = ProbeSummary(
+                                    responsive=probe_summary.responsive,
+                                    attempted=probe_summary.attempted,
+                                    cancelled=probe_summary.cancelled,
+                                    warnings=probe_summary.warnings,
+                                    hostnames=probe_summary.hostnames,
+                                    neighbors=tuple(neighbors),
+                                )
                     except (OSError, ValueError) as exc:
-                        warnings.append(f"ICMP probing unavailable: {exc}")
+                        warnings.append(f"ICMP/ARP discovery unavailable: {exc}")
 
                     if not cancel.is_set() and not self._stop.is_set():
                         with self._lock:
@@ -603,6 +654,7 @@ class IPv4DiscoveryWorker:
                                     attempted=attempted,
                                     warnings=tuple(dict.fromkeys(warnings)),
                                     hostnames=tuple(sorted(hostnames.items())),
+                                    neighbors=probe_summary.neighbors,
                                 ),
                                 None,
                             )

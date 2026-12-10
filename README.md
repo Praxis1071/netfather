@@ -4,7 +4,7 @@ NetFather, yerel ağda görülebilen cihazları canlı olarak izlemek için geli
 
 Ağ geçidi, basit ve animasyonlu bir ağ haritasının merkezinde; gözlemlenen cihazlar ise çevresinde gösterilir. NetFather bağlantı noktalarını taramaz, trafiği yakalamaz, cihazları engellemez veya ağ ayarlarını değiştirmez.
 
-> **Cihaz keşfi notu:** Canlı İzleme başlatıldığında Linux rtnetlink ARP/NDP komşu gözlemi; sınırlandırılmış IPv4 ICMP yoklaması; bağlantı-yerel IPv6 ICMPv6 çok noktaya yayın; IPv4 ve IPv6 üzerinden mDNS/DNS-SD; ayrıca her iki IP sürümü üzerinden SSDP/UPnP ve WS-Discovery birlikte kullanılır. Ham soket kullanmaz, root yetkisi gerektirmez ve bağlantı noktası taraması yapmaz. mDNS A/AAAA kayıtları, benzersiz biçimde eşleştirilen bir cihaz için yerel ana bilgisayar adı da sağlayabilir. ICMP/çok noktaya yayını engelleyen veya hizmet duyurusu yapmayan cihazlar keşfedilemeyebilir; yalnızca zaman aşımı yaşanması bir cihazın çevrimdışı olduğu anlamına gelmez.
+> **Cihaz keşfi:** Canlı İzleme başladığında NetFather, bağlı olduğun IPv4 alt ağındaki adresleri aktif olarak yoklar. Linux çekirdeği her hedefe paket gönderirken ARP çözümlemesi yapar; NetFather da aynı ağ arayüzündeki etkin komşu yanıtlarını okuyarak ICMP Echo yanıtı vermeyen cihazları da bulabilir. Böylece keşif, yalnızca sistemde önceden kayıtlı cihazları listelemekten ibaret değildir. Root, ham paket soketi veya port taraması kullanılmaz. IPv6 tarafında bağlantı-yerel NDP ve çok noktaya yayın gözlemi sürer. Ağ büyüklüğü ve tarama hızı sınırlandırılır; yanıtsız hedefler otomatik olarak çevrimdışı sayılmaz.
 
 ## Gereksinimler
 

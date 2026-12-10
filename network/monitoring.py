@@ -643,6 +643,9 @@ class MonitoringController:
             else:
                 self._discovery_warning = "; ".join(summary.warnings) if summary.warnings else None
                 now = time.monotonic()
+                for neighbor in summary.neighbors:
+                    if neighbor.interface_index == self._active_interface_index:
+                        self._apply_neighbor(neighbor, now)
                 for address in summary.responsive:
                     self._apply_probe_result(address, now)
                 for address, hostname in summary.hostnames:

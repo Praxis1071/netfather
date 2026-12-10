@@ -79,7 +79,8 @@ Mevcut pasif keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. 
 - [ ] **IPv6 protokol kapsamını genişlet:** ihtiyaç ve gerçek ağ testleri doğrularsa SSDP/UPnP ve WS-Discovery IPv6 multicast desteğini ekle.
 - [x] **mDNS hostname zenginleştirmesi:** A/AAAA kayıtlarının owner adı IP ile eşleştirilir; hostname keşif işçisinden controller'a, cihaz modeline ve harita detaylarına taşınır. Belirsiz IP eşleşmesinde isim uygulanmaz.
 - [ ] **SSDP/WS-Discovery cihaz metadata'sı:** USN, SERVER, ST, WSD Types/XAddrs gibi ilan edilmiş metadata'yı sınırlı ve güvenli biçimde göster; uzak URL'leri otomatik fetch etme ve metadata'yı kalıcı cihaz kimliği sayma.
-- [ ] **Gerçek ağ doğrulaması:** ping kapalı cihaz, ICMP filtreleyen cihaz, uyuyan cihaz, DHCP değişimi, Wi-Fi roaming ve Flatpak sandbox senaryolarını gerçek hostta dene.
+- [x] **ARP tabanlı IPv4 cihaz keşfi:** aktif IPv4 sweep sırasında Linux kernel'in ARP çözümlemesiyle öğrendiği, seçili arayüzdeki NUD_REACHABLE komşuları tarama hedefleriyle eşleştir; ICMP Echo yanıtı vermeyen ama ARP yanıtı veren cihazları MAC adresleriyle envantere ekle. AF_PACKET/CAP_NET_RAW/root gerekmez; normal ping datagram soketi ARP çözümlemesini tetikler.
+- [ ] **Gerçek ağ doğrulaması:** ping kapalı fakat ARP açık cihaz, ICMP filtreleyen cihaz, uyuyan cihaz, DHCP değişimi, Wi-Fi roaming ve Flatpak sandbox senaryolarını gerçek hostta dene.
 
 **Tamamlanma ölçütü:** Gerçek ağ senaryoları belgelenmiş ve test edilmiş; durum semantiği yanlış kesinlik üretmiyor; keşif sınırları kullanıcıya açık.
 
@@ -548,3 +549,12 @@ Bu kayıt yalnızca kapsam ve mimari kararını belgeler; henüz aktif probe run
 - **Henüz doğrulanmayanlar:** gerçek CachyOS/Arch Wi-Fi/Ethernet LAN taraması; ICMP socket izninin farklı ping_group_range ayarlarında davranışı; IPv6 aktif keşif; mDNS/DNS-SD, SSDP ve WS-Discovery. CI testleri gerçek ev ağı cihaz envanteri testi değildir.
 - Sonraki adım: CachyOS üzerinde gerçek ağ doğrulaması için test planı ve socket yetenek raporu; ardından IPv6 ve protokol tabanlı yerel-link keşif katmanları.
 
+
+
+### Aktif keşif geliştirme kaydı — IPv4 taramasından ARP yanıtlarını envantere alma
+
+- IPv4 ICMP sweep'i yalnızca Echo Reply bekleyen bir ping listesi olmaktan çıkarıldı. Her hedefe gönderilen ICMP datagramı Linux kernel'inde önce ARP komşu çözümlemesini tetikler.
+- Sweep tamamlandıktan sonra yalnızca seçili arayüzün ve taranan on-link hedef kümesinin neighbor kayıtları okunur. Proxy kayıtları, silinmiş kayıtlar ve NUD_REACHABLE olmayan kayıtlar kabul edilmez.
+- ARP yanıtı bulunan cihaz, Echo Reply vermese bile controller'a MAC/IP bilgisiyle aktarılır.
+- AF_PACKET, CAP_NET_RAW, root, pkexec veya port taraması eklenmedi. Normal ağ sandbox'ı korunur.
+- Sınır: Bu raw ARP frame gönderen bir arp-scan klonu değildir; Linux'un normal ICMP datagram gönderim yolunun tetiklediği ARP çözümlemelerini toplar. Kernel ping socket izni yoksa aktif sweep yapılamaz. Gerçek CachyOS/Arch ağı ve ping engelleyen cihaz testi ayrıca gereklidir.
