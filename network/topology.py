@@ -20,6 +20,7 @@ class TopologyNode:
     interface: str | None = None
     last_seen: object | None = None
     status: str = "unknown"
+    discovery_method: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,6 +66,7 @@ def build_topology(snapshot: MonitoringSnapshot) -> NetworkTopology:
             interface=device.interface,
             last_seen=device.last_seen,
             status=device.status,
+            discovery_method=device.discovery_method,
         )
         topology.nodes.append(node)
         topology.edges.append(TopologyEdge(
