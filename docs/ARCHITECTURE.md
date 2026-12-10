@@ -55,7 +55,7 @@ The controller owns the event socket and worker lifecycle. It publishes immutabl
 | `network/topology.py` | Gateway-centered display projection |
 | `core/` | Minimal configuration, localization, logging and platform paths |
 
-## Rtnetlink transport
+## Kernel observation and active discovery
 
 - Uses Linux `AF_NETLINK / NETLINK_ROUTE`; no raw packet socket is used.
 - IPv4 discovery sends bounded ICMP datagrams to every eligible on-link address. The kernel resolves each Ethernet neighbor through ARP; NetFather collects matching NUD_REACHABLE entries for the scanned targets on the selected interface. This also discovers hosts that do not answer Echo Requests.

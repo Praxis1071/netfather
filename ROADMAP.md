@@ -26,6 +26,8 @@ NetFather, kullanıcının kendi yerel ağındaki cihazların gözlemlenebilir d
 - Harita fiziksel kablolama veya kesin L2 topolojisi iddiasında bulunmaz.
 
 
+**Keşif gerçeği:** IPv4 için NetFather yalnızca seçili arayüzün doğrudan bağlı alt ağındaki adresleri aktif olarak yoklar. ICMP datagramı gönderimi Linux çekirdeğinde ARP çözümlemesini tetikler; taranan hedefler arasındaki NUD_REACHABLE komşular IP/MAC bilgileriyle envantere eklenir. Bu sayede ICMP Echo yanıtı vermeyen ama ARP yanıtı veren cihazlar da bulunabilir. Raw socket, CAP_NET_RAW veya root gerekmez. IPv6 tarafında yalnızca NDP gözlemi ve link-local all-nodes multicast kullanılır; prefix taraması yapılmaz. Ping socket izni yoksa uygulama pasif gözleme düşer.
+
 ## 2. Mevcut temel
 
 Aşağıdaki altyapı zaten mevcut; gerekmedikçe yeniden yazılmayacak:
@@ -76,6 +78,8 @@ Mevcut pasif keşif motorunun eksiksiz LAN envanteri sunduğu varsayılmayacak. 
 - [x] **IPv6 aktif keşif:** NDP cache/event gözlemiyle birlikte link-local ICMPv6 Echo all-nodes multicast (ff02::1) uygulanır; yanıt sıra numarası ve ingress interface index ile doğrulanır. IPv6 prefix brute-force yapılmaz.
 - [x] **ARP tabanlı IPv4 cihaz keşfi:** aktif IPv4 sweep sırasında Linux kernel'in ARP çözümlemesiyle öğrendiği, seçili arayüzdeki NUD_REACHABLE komşuları tarama hedefleriyle eşleştir; ICMP Echo yanıtı vermeyen ama ARP yanıtı veren cihazları MAC adresleriyle envantere ekle. AF_PACKET/CAP_NET_RAW/root gerekmez; normal ping datagram soketi ARP çözümlemesini tetikler.
 - [ ] **Gerçek ağ doğrulaması:** ping kapalı fakat ARP açık cihaz, ICMP filtreleyen cihaz, uyuyan cihaz, DHCP değişimi, Wi-Fi roaming ve Flatpak sandbox senaryolarını gerçek hostta dene.
+
+**Henüz doğrulanmayanlar:** Gerçek CachyOS/Arch Wi-Fi ve Ethernet ağında cihaz keşfi; ICMP yanıtı kapalı cihazların ARP üzerinden bulunması; DHCP, Wi-Fi roaming ve Flatpak içindeki gerçek ağ davranışı.
 
 **Tamamlanma ölçütü:** Gerçek ağ senaryoları belgelenmiş ve test edilmiş; durum semantiği yanlış kesinlik üretmiyor; keşif sınırları kullanıcıya açık.
 
@@ -538,7 +542,7 @@ Bu kayıt yalnızca kapsam ve mimari kararını belgeler; henüz aktif probe run
 - Değişen dosyalar: `network/discovery.py`, `network/monitoring.py`, `gui/topology_page.py`, `tests/test_discovery.py`, `tests/test_monitoring_controller.py`, `core/locales/en.json`, `core/locales/tr.json`.
 - Ana commit: `1e7413c9f1744844791e2a65b7f9b69b6b49e067`.
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48034387837 — Python 3.12/3.13/3.14 her birinde 124 passed, 4 skipped; sistem Python, GTK4 ve Flatpak build/sandbox işleri başarılı.
-- Sonraki adım: CachyOS üzerinde gerçek ağ doğrulaması için test planı ve socket yetenek raporu; ardından IPv6 ve protokol tabanlı yerel-link keşif katmanları.
+- Sonraki adım: Kullanıcının CachyOS/Arch sisteminde gerçek ağ doğrulaması; ardından harita/listenin okunabilirliği, animasyon ve performans iyileştirmeleri.
 
 
 
@@ -549,3 +553,14 @@ Bu kayıt yalnızca kapsam ve mimari kararını belgeler; henüz aktif probe run
 - ARP yanıtı bulunan cihaz, Echo Reply vermese bile controller'a MAC/IP bilgisiyle aktarılır.
 - AF_PACKET, CAP_NET_RAW, root, pkexec veya port taraması eklenmedi. Normal ağ sandbox'ı korunur.
 - Sınır: Bu raw ARP frame gönderen bir arp-scan klonu değildir; Linux'un normal ICMP datagram gönderim yolunun tetiklediği ARP çözümlemelerini toplar. Kernel ping socket izni yoksa aktif sweep yapılamaz. Gerçek CachyOS/Arch ağı ve ping engelleyen cihaz testi ayrıca gereklidir.
+
+
+### Aktif keşif sadeleştirmesi ve CI doğrulaması — 2026-12-10
+
+- Ürün odağı aktif IPv4 alt ağ taraması, ARP üzerinden cihaz bulma, rtnetlink gözlemi ve sade canlı haritaya daraltıldı.
+- Kullanılmayan mDNS/DNS-SD, SSDP/UPnP ve WS-Discovery katmanları; hostname/vendor zenginleştirme alanları, testleri ve UI metinleri kaldırıldı.
+- IPv4 tarama, ICMP Echo yanıtı olmasa bile ARP yanıtı veren cihazları seçili arayüz ve hedef listesiyle eşleştirir. Ham ARP frame veya CAP_NET_RAW gerekmez.
+- Gerçek ağ doğrulama kılavuzu bu davranışa göre yenilendi.
+- Kod commit'leri: `b90202e488afb7dbee28e1291e526e8618d8cc33`, `3c286291d1320191230a5a385f61d84c3278f5f2`, `2b662f7a22bf54722a7bbc76e4142ab57eedd9de`, `621a3f0d84b8f216e38bbbd3c3c1c9e6ce04b0bb`, `e7ec2c16d206d378a972daa642f2faea317be09a`, `2a76f37b8868d2228a6dc53f287c7abf62a16118`, `5933ab4d2cf0fa3fe0d103c72ca5019ea2c5a10e`, `7f9b09b88996c43c71b2980ac4733d61fa72f108`.
+- Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48507946666 — Python 3.12/3.13/3.14 her birinde 135 passed, 4 skipped; sistem Python, GTK4 ve GNOME 51 Flatpak build/sandbox smoke testleri başarılı.
+- Sınır: CI gerçek ev ağını taramaz. CachyOS/Arch Ethernet ve Wi-Fi üzerinde gerçek cihaz doğrulaması hâlâ yapılmalıdır.
