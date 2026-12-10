@@ -578,6 +578,19 @@ class IPv4DiscoveryWorker:
                         )
 
                 if plan is not None and plan.enabled and not cancel.is_set() and not self._stop.is_set():
+                    # Snapshot the reachable ARP set before probing. A cache
+                    # entry that was already reachable is not proof that this
+                    # sweep discovered the device.
+                    baseline_neighbors: tuple[NeighborInfo, ...] = ()
+                    baseline_available = False
+                    if interface_index is not None:
+                        try:
+                            baseline_neighbors = self.neighbor_runner(
+                                interface_index, plan.targets
+                            )
+                            baseline_available = True
+                        except (OSError, ValueError) as exc:
+                            warnings.append(f"ARP neighbor baseline unavailable: {exc}")
                     try:
                         probe_summary = self.probe_runner(
                             local_ip, plan.targets, stop_event=cancel
@@ -585,13 +598,24 @@ class IPv4DiscoveryWorker:
                         attempted = probe_summary.attempted
                         addresses.update(probe_summary.responsive)
                         warnings.extend(probe_summary.warnings)
-                        if not cancel.is_set() and interface_index is not None:
+                        if (
+                            not cancel.is_set()
+                            and interface_index is not None
+                            and baseline_available
+                        ):
                             try:
                                 neighbors = self.neighbor_runner(interface_index, plan.targets)
                             except (OSError, ValueError) as exc:
                                 warnings.append(f"ARP neighbor discovery unavailable: {exc}")
                             else:
-                                arp_neighbors = tuple(neighbors)
+                                baseline_keys = {
+                                    (neighbor.address, neighbor.mac)
+                                    for neighbor in baseline_neighbors
+                                }
+                                arp_neighbors = tuple(
+                                    neighbor for neighbor in neighbors
+                                    if (neighbor.address, neighbor.mac) not in baseline_keys
+                                )
                     except (OSError, ValueError) as exc:
                         warnings.append(f"ICMP/ARP discovery unavailable: {exc}")
 
