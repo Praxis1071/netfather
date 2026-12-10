@@ -35,8 +35,8 @@ def _neighbor(ip, state, *, mac="aa:bb:cc:dd:ee:01", interface="wlan0"):
 def test_controller_exposes_reachable_and_unknown_cache_records():
     controller = MonitoringController()
     controller._context = ("wlan0", "192.168.1.0/24", "192.168.1.1")
-    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
-    controller._apply_neighbor(_neighbor("192.168.1.21", NUD_STALE, mac="aa:bb:cc:dd:ee:02"), now=10.0)
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0, from_scan=True)
+    controller._apply_neighbor(_neighbor("192.168.1.21", NUD_STALE, mac="aa:bb:cc:dd:ee:02"), now=10.0, from_scan=True)
 
     snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
 
@@ -51,7 +51,7 @@ def test_controller_requires_failed_neighbor_evidence_before_offline():
     from network.rtnetlink import NUD_FAILED
 
     controller = MonitoringController(offline_after_seconds=45)
-    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0, from_scan=True)
     failed = NeighborInfo(
         AF_INET, 3, "wlan0", "192.168.1.20", "aa:bb:cc:dd:ee:01",
         NUD_FAILED, "FAILED", False,
@@ -61,14 +61,14 @@ def test_controller_requires_failed_neighbor_evidence_before_offline():
     controller._age_records(now=56.0)
     assert next(iter(controller._records.values())).status == "unknown"
 
-    controller._apply_neighbor(failed, now=57.0)
+    controller._apply_neighbor(failed, now=57.0, from_scan=True)
     controller._age_records(now=57.0)
     assert next(iter(controller._records.values())).status == "offline"
 
 
 def test_controller_keeps_existing_state_when_snapshot_source_fails(monkeypatch):
     controller = MonitoringController()
-    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0, from_scan=True)
 
     class BrokenClient:
         def get_snapshot(self):
@@ -89,7 +89,7 @@ def test_controller_does_not_mix_records_across_network_contexts():
         NetworkStatus(interface="wlan0", local_ip="192.168.1.10",
                       gateway="192.168.1.1", prefix_length=24)
     )
-    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0, from_scan=True)
 
     changed = controller._context_for(
         NetworkStatus(interface="wlan0", local_ip="10.0.0.10",
@@ -179,6 +179,7 @@ def test_reconcile_resets_device_records_when_interface_index_changes():
             return next(snapshots)
 
     controller = MonitoringController(client_factory=FakeClient)
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0, from_scan=True)
     controller._reconcile()
     assert len(controller._records) == 1
     assert next(iter(controller._records.values())).interface_index == 3
@@ -186,10 +187,7 @@ def test_reconcile_resets_device_records_when_interface_index_changes():
     controller._reconcile()
 
     assert controller._active_interface_index == 7
-    assert len(controller._records) == 1
-    record = next(iter(controller._records.values()))
-    assert record.interface_index == 7
-    assert record.addresses == {"192.168.1.20"}
+    assert controller._records == {}  # A new interface requires a fresh active scan.
 
 
 def test_controller_start_stop_owns_event_socket_and_publishes_snapshot():
@@ -234,7 +232,7 @@ def test_deletion_hint_does_not_create_a_phantom_device():
     deleted = _neighbor("192.168.1.90", NUD_REACHABLE)
     object.__setattr__(deleted, "deleted", True)
 
-    controller._apply_neighbor(deleted, now=10.0)
+    controller._apply_neighbor(deleted, now=10.0, from_scan=True)
 
     assert controller._records == {}
 
@@ -243,7 +241,7 @@ def test_failed_neighbor_updates_existing_state_without_resetting_grace():
     from network.rtnetlink import NUD_FAILED
 
     controller = MonitoringController(offline_after_seconds=45)
-    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0, from_scan=True)
     failed = NeighborInfo(
         family=AF_INET,
         interface_index=3,
@@ -255,7 +253,7 @@ def test_failed_neighbor_updates_existing_state_without_resetting_grace():
         deleted=False,
     )
 
-    controller._apply_neighbor(failed, now=20.0)
+    controller._apply_neighbor(failed, now=20.0, from_scan=True)
 
     record = next(iter(controller._records.values()))
     assert record.state == "FAILED"
@@ -393,13 +391,13 @@ def test_neighbor_event_resolves_interface_name_before_filtering():
 
 def test_deleted_neighbor_becomes_unknown_not_offline_after_grace():
     controller = MonitoringController(offline_after_seconds=45)
-    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0, from_scan=True)
     deleted = NeighborInfo(
         AF_INET, 3, "wlan0", "192.168.1.20", "aa:bb:cc:dd:ee:01",
         NUD_REACHABLE, "REACHABLE", True,
     )
 
-    controller._apply_neighbor(deleted, now=60.0)
+    controller._apply_neighbor(deleted, now=60.0, from_scan=True)
     controller._age_records(now=60.0)
 
     record = next(iter(controller._records.values()))
@@ -409,13 +407,13 @@ def test_deleted_neighbor_becomes_unknown_not_offline_after_grace():
 
 def test_deleted_neighbor_without_lladdr_removes_unique_address_owner():
     controller = MonitoringController()
-    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0)
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0, from_scan=True)
     deleted = NeighborInfo(
         AF_INET, 3, "wlan0", "192.168.1.20", None,
         NUD_REACHABLE, "REACHABLE", True,
     )
 
-    controller._apply_neighbor(deleted, now=20.0)
+    controller._apply_neighbor(deleted, now=20.0, from_scan=True)
 
     assert len(controller._records) == 1
     record = next(iter(controller._records.values()))
@@ -431,13 +429,13 @@ def test_failed_neighbor_with_new_mac_does_not_steal_current_ip_mapping():
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_REACHABLE, mac="aa:bb:cc:dd:ee:01"),
         now=10.0,
-    )
+    , from_scan=True)
     failed = NeighborInfo(
         AF_INET, 3, "wlan0", "192.168.1.20", "aa:bb:cc:dd:ee:02",
         NUD_FAILED, "FAILED", False,
     )
 
-    controller._apply_neighbor(failed, now=20.0)
+    controller._apply_neighbor(failed, now=20.0, from_scan=True)
 
     assert len(controller._records) == 1
     record = next(iter(controller._records.values()))
@@ -455,7 +453,7 @@ def test_controller_ignores_proxy_neighbor_entries():
     )
     controller = MonitoringController()
 
-    controller._apply_neighbor(proxy, now=10.0)
+    controller._apply_neighbor(proxy, now=10.0, from_scan=True)
 
     assert controller._records == {}
 
@@ -496,7 +494,7 @@ def test_controller_self_stop_cleans_session_before_restart():
     controller.subscribe(stop_from_worker)
     controller._apply_neighbor(
         _neighbor("192.168.1.44", NUD_REACHABLE), now=10.0
-    )
+    , from_scan=True)
 
     controller.start()
     assert first_snapshot.wait(timeout=2)
@@ -632,11 +630,11 @@ def test_controller_promotes_ip_only_record_when_mac_becomes_available():
     controller = MonitoringController()
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_REACHABLE, mac=None), now=10.0
-    )
+    , from_scan=True)
 
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_REACHABLE), now=11.0
-    )
+    , from_scan=True)
 
     snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
     assert len(snapshot.devices) == 1
@@ -649,14 +647,14 @@ def test_controller_merges_ip_only_record_into_existing_mac_identity():
     controller = MonitoringController()
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_STALE, mac=None), now=10.0
-    )
+    , from_scan=True)
     controller._apply_neighbor(
         _neighbor("192.168.1.21", NUD_REACHABLE), now=11.0
-    )
+    , from_scan=True)
 
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_REACHABLE), now=12.0
-    )
+    , from_scan=True)
 
     snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
     assert len(snapshot.devices) == 1
@@ -670,11 +668,11 @@ def test_controller_keeps_known_mac_when_neighbor_update_omits_lladdr():
     controller = MonitoringController()
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_REACHABLE), now=10.0
-    )
+    , from_scan=True)
 
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_STALE, mac=None), now=11.0
-    )
+    , from_scan=True)
 
     snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
     assert len(snapshot.devices) == 1
@@ -687,16 +685,16 @@ def test_controller_moves_address_when_neighbor_mac_changes_without_merging_devi
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_REACHABLE, mac="aa:bb:cc:dd:ee:01"),
         now=10.0,
-    )
+    , from_scan=True)
     controller._apply_neighbor(
         _neighbor("192.168.1.21", NUD_REACHABLE, mac="aa:bb:cc:dd:ee:01"),
         now=11.0,
-    )
+    , from_scan=True)
 
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_REACHABLE, mac="aa:bb:cc:dd:ee:02"),
         now=12.0,
-    )
+    , from_scan=True)
 
     snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
     devices_by_mac = {device.mac: set(device.addresses) for device in snapshot.devices}
@@ -711,11 +709,11 @@ def test_controller_ignores_lladdr_missing_update_with_ambiguous_identity():
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_REACHABLE, mac="aa:bb:cc:dd:ee:01"),
         now=10.0,
-    )
+    , from_scan=True)
     controller._apply_neighbor(
         _neighbor("192.168.1.21", NUD_REACHABLE, mac="aa:bb:cc:dd:ee:02"),
         now=11.0,
-    )
+    , from_scan=True)
     # Simulate conflicting historical ownership for the same IP.
     controller._records["3:aa:bb:cc:dd:ee:02"].addresses.add("192.168.1.20")
     before = {
@@ -726,7 +724,7 @@ def test_controller_ignores_lladdr_missing_update_with_ambiguous_identity():
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_STALE, mac=None),
         now=12.0,
-    )
+    , from_scan=True)
 
     after = {
         key: set(record.addresses)
@@ -829,7 +827,7 @@ def test_controller_tracks_reachable_ipv6_neighbor():
     )
     controller = MonitoringController()
 
-    controller._apply_neighbor(neighbor, now=10.0)
+    controller._apply_neighbor(neighbor, now=10.0, from_scan=True)
 
     snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
     assert len(snapshot.devices) == 1
@@ -849,8 +847,8 @@ def test_controller_groups_ipv4_and_ipv6_neighbors_with_same_mac():
     )
     controller = MonitoringController()
 
-    controller._apply_neighbor(ipv4, now=10.0)
-    controller._apply_neighbor(ipv6, now=11.0)
+    controller._apply_neighbor(ipv4, now=10.0, from_scan=True)
+    controller._apply_neighbor(ipv6, now=11.0, from_scan=True)
 
     snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
     assert len(snapshot.devices) == 1
@@ -875,9 +873,9 @@ def test_ipv6_neighbor_deletion_removes_only_ipv6_address_from_dual_stack_device
     )
     controller = MonitoringController()
 
-    controller._apply_neighbor(ipv4, now=10.0)
-    controller._apply_neighbor(ipv6, now=11.0)
-    controller._apply_neighbor(deleted_ipv6, now=12.0)
+    controller._apply_neighbor(ipv4, now=10.0, from_scan=True)
+    controller._apply_neighbor(ipv6, now=11.0, from_scan=True)
+    controller._apply_neighbor(deleted_ipv6, now=12.0, from_scan=True)
 
     snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
     assert len(snapshot.devices) == 1
@@ -916,7 +914,7 @@ def test_active_probe_result_enters_inventory_and_is_promoted_to_mac_identity():
 
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_REACHABLE), now=20.0
-    )
+    , from_scan=True)
     snapshot = controller._make_snapshot(network)
     assert len(snapshot.devices) == 1
     assert snapshot.devices[0].mac == "aa:bb:cc:dd:ee:01"
@@ -974,7 +972,7 @@ def test_successful_active_probe_overrides_stale_failed_neighbor_evidence():
     controller._active_interface_index = 3
     controller._apply_neighbor(
         _neighbor("192.168.1.20", NUD_REACHABLE), now=10.0
-    )
+    , from_scan=True)
     record = next(iter(controller._records.values()))
     # A previous NUD failure is stale once a fresh positive probe arrives.
     record.state = "FAILED"
