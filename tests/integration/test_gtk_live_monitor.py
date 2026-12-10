@@ -114,6 +114,17 @@ def test_landing_live_map_and_stop_lifecycle(tmp_path, language, theme, width):
         assert window.map_page._started
         assert controller.started
 
+        window._toggle_fullscreen(True)
+        assert window._fullscreen
+        assert not window.header.get_visible()
+        assert not window.map_page.heading.get_visible()
+        assert not window.map_page.devices_expander.get_visible()
+        window._toggle_fullscreen(False)
+        assert not window._fullscreen
+        assert window.header.get_visible()
+        assert window.map_page.heading.get_visible()
+        assert window.map_page.devices_expander.get_visible()
+
         window.map_page._update_map_extent(7)
         compact_extent = window.map_page.map_area.get_content_width()
         window.map_page._update_map_extent(20)
