@@ -14,7 +14,7 @@ from network.topology import NetworkTopology, TopologyNode, build_topology
 class TopologyPage(Gtk.Box):
     """Show the local gateway as a hub and observed devices around it."""
 
-    def __init__(self, controller: MonitoringController, on_stop=None) -> None:
+    def __init__(self, controller: MonitoringController, on_stop=None, on_fullscreen=None) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=12)
         self.set_margin_top(24)
         self.set_margin_bottom(24)
@@ -23,6 +23,8 @@ class TopologyPage(Gtk.Box):
         self.controller = controller
         self._unsubscribe_controller = None
         self.on_stop = on_stop
+        self.on_fullscreen = on_fullscreen
+        self._fullscreen = False
         self._started = False
         self._cleaned = False
         self._animation_source: int | None = None
@@ -39,9 +41,9 @@ class TopologyPage(Gtk.Box):
         self._topology = NetworkTopology()
         self._hit_targets: list[tuple[float, float, TopologyNode]] = []
 
-        heading = Gtk.Label(label=tr("Live network"), xalign=0)
-        heading.add_css_class("title-1")
-        self.append(heading)
+        self.heading = Gtk.Label(label=tr("Live network"), xalign=0)
+        self.heading.add_css_class("title-1")
+        self.append(self.heading)
 
         header = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         header.set_hexpand(True)
@@ -57,6 +59,10 @@ class TopologyPage(Gtk.Box):
         self.refresh_button.set_tooltip_text(tr("Refresh network map"))
         self.refresh_button.connect("clicked", lambda _button: self.refresh())
         header.append(self.refresh_button)
+        self.fullscreen_button = Gtk.Button(label=tr("Full screen"))
+        self.fullscreen_button.set_tooltip_text(tr("Show only the live network map"))
+        self.fullscreen_button.connect("clicked", lambda _button: self.on_fullscreen() if self.on_fullscreen else None)
+        header.append(self.fullscreen_button)
         self.append(header)
 
         self.summary = Gtk.Label(xalign=0, wrap=True)
@@ -96,6 +102,22 @@ class TopologyPage(Gtk.Box):
         self.popover.set_position(Gtk.PositionType.RIGHT)
         self.popover.set_autohide(True)
         self.popover.set_parent(self.map_area)
+
+    def set_fullscreen(self, enabled: bool) -> None:
+        """Switch to a map-only layout while the application window is fullscreen."""
+        self._fullscreen = bool(enabled)
+        self.heading.set_visible(not enabled)
+        self.status.set_visible(not enabled)
+        self.summary.set_visible(not enabled)
+        self.devices_expander.set_visible(not enabled)
+        self.fullscreen_button.set_label(tr("Exit full screen") if enabled else tr("Full screen"))
+        self.fullscreen_button.set_tooltip_text(tr("Return to the normal window") if enabled else tr("Show only the live network map"))
+        margin = 8 if enabled else 24
+        self.set_margin_top(margin)
+        self.set_margin_bottom(margin)
+        self.set_margin_start(margin)
+        self.set_margin_end(margin)
+        self.map_area.queue_draw()
 
     def start(self) -> None:
         if self._started:
@@ -351,17 +373,28 @@ class TopologyPage(Gtk.Box):
         positions = self._device_positions(len(devices), width, height)
         self._hit_targets = []
 
-        for node, (x, y) in zip(devices, positions):
+        animated = self._animation_source is not None
+        phase = self._phase if animated else 0.0
+        for index, (node, (x, y)) in enumerate(zip(devices, positions)):
             cr.set_line_width(1.5)
-            cr.set_source_rgba(*palette["line"], 0.48 if node.status == "online" else 0.22)
+            cr.set_source_rgba(*palette["line"], 0.58 if node.status == "online" else 0.22)
             cr.move_to(cx, cy)
             cr.line_to(x, y)
             cr.stroke()
-            color = (
-                (0.12, 0.62, 0.36) if node.status == "online"
-                else (0.78, 0.20, 0.18) if node.status == "offline"
-                else (0.62, 0.48, 0.12)
-            )
+            color = ((0.12, 0.62, 0.36) if node.status == "online" else (0.78, 0.20, 0.18) if node.status == "offline" else (0.62, 0.48, 0.12))
+            if animated and node.status == "online":
+                progress = (phase * 0.12 + index * 0.23) % 1.0
+                px, py = cx + (x - cx) * progress, cy + (y - cy) * progress
+                cr.set_source_rgba(*palette["router"], 0.16)
+                cr.arc(px, py, 7, 0, 2 * math.pi)
+                cr.fill()
+                cr.set_source_rgba(*palette["router"], 0.95)
+                cr.arc(px, py, 3, 0, 2 * math.pi)
+                cr.fill()
+                pulse = (math.sin(phase + index * 0.7) + 1.0) / 2.0
+                cr.set_source_rgba(*color, 0.07 + pulse * 0.10)
+                cr.arc(x, y, 25 + pulse * 5, 0, 2 * math.pi)
+                cr.fill()
             cr.set_source_rgba(*color, 0.16)
             cr.arc(x, y, 25, 0, 2 * math.pi)
             cr.fill()
@@ -437,10 +470,12 @@ class TopologyPage(Gtk.Box):
         )
         panel.append(state)
 
+        discovery_method = (tr("ARP scan") if node.discovery_method == "ARP" else tr("ICMP Echo reply") if node.discovery_method == "ICMP" else None)
         details = [
             (tr("IP address"), node.ip),
             (tr("MAC address"), node.mac),
             (tr("Network interface"), node.interface),
+            (tr("Discovery method"), discovery_method),
             (tr("Last seen"), self._format_time(node.last_seen)),
             (tr("Neighbor state"), node.detail),
         ]
