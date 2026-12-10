@@ -383,7 +383,7 @@ class TopologyPage(Gtk.Box):
             cr.stroke()
             color = ((0.12, 0.62, 0.36) if node.status == "online" else (0.78, 0.20, 0.18) if node.status == "offline" else (0.62, 0.48, 0.12))
             if animated and node.status == "online":
-                progress = (phase * 0.12 + index * 0.23) % 1.0
+                progress = (phase / (2 * math.pi) + index * 0.23) % 1.0
                 px, py = cx + (x - cx) * progress, cy + (y - cy) * progress
                 cr.set_source_rgba(*palette["router"], 0.16)
                 cr.arc(px, py, 7, 0, 2 * math.pi)
