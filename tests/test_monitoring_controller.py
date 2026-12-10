@@ -1046,3 +1046,27 @@ def test_discovery_address_selection_prefers_usable_link_local_ipv6():
     assert _discovery_interface_addresses(snapshot, network, 7) == (
         "192.168.1.10", 24, None, "fe80::10"
     )
+
+ 
+def test_controller_adds_arp_discovered_host_even_without_icmp_echo_reply():
+    controller = MonitoringController()
+    controller._active_interface = "wlan0"
+    controller._active_interface_index = 7
+    neighbor = NeighborInfo(
+        AF_INET, 7, "wlan0", "192.168.1.40", "aa:bb:cc:dd:ee:40",
+        NUD_REACHABLE, "REACHABLE", False,
+    )
+
+    controller._discovery_context_token = "active-scan"
+    controller._queue_discovery_result(
+        "active-scan",
+        ProbeSummary((), attempted=1, neighbors=(neighbor,)),
+        None,
+    )
+    controller._drain_discovery_results()
+
+    assert len(controller.snapshot.devices) == 1
+    device = controller.snapshot.devices[0]
+    assert device.ip == "192.168.1.40"
+    assert device.mac == "aa:bb:cc:dd:ee:40"
+    assert device.status == "online"

@@ -365,3 +365,32 @@ def test_ipv6_only_discovery_worker_publishes_multicast_results():
     assert delivered == [
         ("ipv6-only", ProbeSummary(("fe80::20",), attempted=0), None)
     ]
+
+ 
+def test_arp_neighbor_collection_uses_only_reachable_targets_on_selected_interface():
+    from network.discovery import collect_ipv4_neighbors
+    from network.rtnetlink import AF_INET, NUD_REACHABLE, NUD_STALE, NeighborInfo
+
+    class FakeClient:
+        def get_snapshot(self):
+            neighbors = (
+                NeighborInfo(AF_INET, 7, "wlan0", "192.168.1.20",
+                             "aa:bb:cc:dd:ee:20", NUD_REACHABLE, "REACHABLE", False),
+                NeighborInfo(AF_INET, 7, "wlan0", "192.168.1.21",
+                             "aa:bb:cc:dd:ee:21", NUD_STALE, "STALE", False),
+                NeighborInfo(AF_INET, 8, "eth0", "192.168.1.22",
+                             "aa:bb:cc:dd:ee:22", NUD_REACHABLE, "REACHABLE", False),
+                NeighborInfo(AF_INET, 7, "wlan0", "192.168.1.23",
+                             "aa:bb:cc:dd:ee:23", NUD_REACHABLE, "REACHABLE", False,
+                             flags=0x08),
+                NeighborInfo(AF_INET, 7, "wlan0", "192.168.1.99",
+                             "aa:bb:cc:dd:ee:99", NUD_REACHABLE, "REACHABLE", False),
+            )
+            return type("Snapshot", (), {"neighbors": neighbors})()
+
+    result = collect_ipv4_neighbors(
+        7, ["192.168.1.20", "192.168.1.21", "192.168.1.22", "192.168.1.23"],
+        client_factory=FakeClient,
+    )
+
+    assert [item.address for item in result] == ["192.168.1.20"]
