@@ -394,3 +394,35 @@ def test_arp_neighbor_collection_uses_only_reachable_targets_on_selected_interfa
     )
 
     assert [item.address for item in result] == ["192.168.1.20"]
+
+
+def test_discovery_worker_publishes_arp_neighbors_after_active_ipv4_sweep():
+    import threading
+    from network.rtnetlink import AF_INET, NUD_REACHABLE, NeighborInfo
+
+    finished = threading.Event()
+    delivered = []
+    neighbor = NeighborInfo(
+        AF_INET, 7, "wlan0", "192.168.1.40", "aa:bb:cc:dd:ee:40",
+        NUD_REACHABLE, "REACHABLE", False,
+    )
+
+    worker = IPv4DiscoveryWorker(
+        lambda token, summary, error: (delivered.append((token, summary, error)), finished.set()),
+        interval_seconds=60,
+        probe_runner=lambda *_args, **_kwargs: ProbeSummary((), attempted=1),
+        service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
+        ipv6_service_runner=lambda *_args, **_kwargs: ServiceDiscoverySummary(),
+        neighbor_runner=lambda index, targets: (neighbor,),
+    )
+    worker.set_context(
+        "192.168.1.10", 24, "192.168.1.1", "arp-test",
+        interface_index=7,
+    )
+    worker.start()
+    assert finished.wait(2)
+    worker.stop()
+
+    final_summary = delivered[-1][1]
+    assert final_summary.neighbors == (neighbor,)
+    assert final_summary.attempted == 1
