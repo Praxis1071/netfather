@@ -564,3 +564,11 @@ Bu kayıt yalnızca kapsam ve mimari kararını belgeler; henüz aktif probe run
 - Kod commit'leri: `b90202e488afb7dbee28e1291e526e8618d8cc33`, `3c286291d1320191230a5a385f61d84c3278f5f2`, `2b662f7a22bf54722a7bbc76e4142ab57eedd9de`, `621a3f0d84b8f216e38bbbd3c3c1c9e6ce04b0bb`, `e7ec2c16d206d378a972daa642f2faea317be09a`, `2a76f37b8868d2228a6dc53f287c7abf62a16118`, `5933ab4d2cf0fa3fe0d103c72ca5019ea2c5a10e`, `7f9b09b88996c43c71b2980ac4733d61fa72f108`.
 - Tam CI başarılı: https://github.com/Praxis1071/netfather/actions/runs/48507946666 — Python 3.12/3.13/3.14 her birinde 135 passed, 4 skipped; sistem Python, GTK4 ve GNOME 51 Flatpak build/sandbox smoke testleri başarılı.
 - Sınır: CI gerçek ev ağını taramaz. CachyOS/Arch Ethernet ve Wi-Fi üzerinde gerçek cihaz doğrulaması hâlâ yapılmalıdır.
+
+### Canlı izleme envanteri ve kullanıcı deneyimi düzeltmesi — 2026-12-10
+
+- Canlı izleme yalnızca aktif taramayla doğrulanan cihazları gösterir; başlangıç neighbor-cache kayıtları ve tarama dışı event'ler yeni cihaz ekleyemez.
+- Aktif sweep'te eşleşen NUD_REACHABLE ARP komşuları ve doğrulanmış ICMP Echo yanıtları görünür envantere girer. Cihaz ayrıntılarında keşif yöntemi gösterilir.
+- Canlı haritaya pencere tam ekranı, üst uygulama çubuğunu ve ikincil alanları gizleyen harita-odaklı düzen, tam ekrandan çıkış ve Escape desteği eklendi.
+- Bağlantılar üzerinde hareket eden paket noktaları ve çevrimiçi cihaz pulse animasyonları eklendi; sistem animasyon tercihi korunur.
+- CI gerçek LAN doğrulamasının yerine geçmez; CachyOS/Arch ve Flatpak host testleri hâlâ gereklidir.
