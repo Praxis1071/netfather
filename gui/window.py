@@ -5,7 +5,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gtk
+from gi.repository import Adw, Gdk, Gtk
 
 from core.i18n import tr
 from gui.state import ApplicationState
@@ -30,6 +30,7 @@ class NetFatherWindow(Adw.ApplicationWindow):
         self.state = state
         self._monitoring = False
         self._closing = False
+        self._fullscreen = False
         self._unsubscribe_state = state.subscribe(self._refresh_network_status)
 
         self.header = Adw.HeaderBar()
@@ -46,9 +47,12 @@ class NetFatherWindow(Adw.ApplicationWindow):
         self.set_content(self.toolbar)
 
         self._build_landing()
-        self.map_page = TopologyPage(controller, on_stop=self._stop_monitoring)
+        self.map_page = TopologyPage(controller, on_stop=self._stop_monitoring, on_fullscreen=self._toggle_fullscreen)
         self.stack.add_named(self.map_page, "live")
         self.stack.set_visible_child_name("home")
+        key_controller = Gtk.EventControllerKey()
+        key_controller.connect("key-pressed", self._on_key_pressed)
+        self.add_controller(key_controller)
         self.connect("close-request", self._on_close_request)
 
     def _build_landing(self) -> None:
@@ -134,9 +138,26 @@ class NetFatherWindow(Adw.ApplicationWindow):
         self.stack.set_visible_child_name("live")
         self.map_page.start()
 
+    def _toggle_fullscreen(self, enabled: bool | None = None) -> None:
+        desired = not self._fullscreen if enabled is None else bool(enabled)
+        if desired == self._fullscreen:
+            return
+        self._fullscreen = desired
+        self.fullscreen() if desired else self.unfullscreen()
+        self.header.set_visible(not desired)
+        self.map_page.set_fullscreen(desired)
+
+    def _on_key_pressed(self, _controller, keyval, _keycode, _state) -> bool:
+        if keyval == Gdk.KEY_Escape and self._fullscreen:
+            self._toggle_fullscreen(False)
+            return True
+        return False
+
     def _stop_monitoring(self) -> None:
         if not self._monitoring:
             return
+        if self._fullscreen:
+            self._toggle_fullscreen(False)
         self.map_page.stop()
         self.start_status.set_text(tr("Stopping live monitoring…"))
         self.app.set_live_presence(False, self._monitoring_stopped)
@@ -155,6 +176,8 @@ class NetFatherWindow(Adw.ApplicationWindow):
         if self._unsubscribe_state is not None:
             self._unsubscribe_state()
             self._unsubscribe_state = None
+        if self._fullscreen:
+            self._toggle_fullscreen(False)
         self.map_page.cleanup()
         return False
 
