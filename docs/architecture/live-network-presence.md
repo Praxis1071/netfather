@@ -4,10 +4,11 @@ NetFather combines an in-process Linux rtnetlink monitor with a bounded active l
 
 ## Data sources
 
-- A NETLINK_ROUTE dump reads links, IPv4/IPv6 addresses, default routes and neighbor entries.
+- A NETLINK_ROUTE dump reads links, IPv4/IPv6 addresses, default routes and neighbor entries. Neighbor-cache entries are context/evidence only and are not independently added to the visible device inventory.
 - A second NETLINK_ROUTE socket subscribes to link, address, route and neighbor notifications.
 - Periodic snapshots reconcile missed multicast events and recover after event queue overrun.
 - The IPv4 worker actively sends ICMP datagrams to the directly connected subnet. The kernel resolves each Ethernet neighbor through ARP; NetFather reads matching NUD_REACHABLE entries from rtnetlink.
+- Only matching results collected as part of an active discovery sweep, or verified ICMP Echo replies, create visible devices. Later rtnetlink events only update devices already confirmed by a scan.
 - This discovers devices that ignore ICMP Echo but answer ARP. It does not open AF_PACKET, require CAP_NET_RAW/root, scan ports, or modify neighbor tables.
 - IPv6 uses only link-local all-nodes multicast and NDP observations; no IPv6 prefix enumeration is attempted.
 
@@ -28,7 +29,7 @@ The GTK-independent MonitoringController owns the event socket, worker thread, p
 ## Current limitations
 
 - Device identity is interface-scoped and uses MAC when available, otherwise IP.
-- Device labels use the observed IP suffix; the inventory is limited to IP, MAC, interface, neighbor state and last-seen evidence.
+- Device labels use the observed IP suffix; the inventory is limited to IP, MAC, interface, discovery method (ARP/ICMP), neighbor state and last-seen evidence.
 - The four initial kernel dumps are sequential rather than an atomic snapshot.
 - The CI Flatpak smoke test verifies NETLINK_ROUTE access; real LAN discovery inside Flatpak still needs host validation.
 
