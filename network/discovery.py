@@ -483,7 +483,7 @@ class IPv4DiscoveryWorker:
                 gateway if has_ipv4 else None,
                 token,
                 ipv6_local_ip if has_ipv6 else None,
-                interface_index if has_ipv6 else None,
+                interface_index if (has_ipv4 or has_ipv6) else None,
             )
         with self._lock:
             if context == self._context:
