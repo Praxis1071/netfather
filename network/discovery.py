@@ -551,6 +551,7 @@ class IPv4DiscoveryWorker:
                 addresses: set[str] = set()
                 hostnames: dict[str, str] = {}
                 attempted = 0
+                arp_neighbors: tuple[NeighborInfo, ...] = ()
 
                 if plan is not None and not plan.enabled:
                     warnings.append(
@@ -626,14 +627,7 @@ class IPv4DiscoveryWorker:
                             except (OSError, ValueError) as exc:
                                 warnings.append(f"ARP neighbor discovery unavailable: {exc}")
                             else:
-                                probe_summary = ProbeSummary(
-                                    responsive=probe_summary.responsive,
-                                    attempted=probe_summary.attempted,
-                                    cancelled=probe_summary.cancelled,
-                                    warnings=probe_summary.warnings,
-                                    hostnames=probe_summary.hostnames,
-                                    neighbors=tuple(neighbors),
-                                )
+                                arp_neighbors = tuple(neighbors)
                     except (OSError, ValueError) as exc:
                         warnings.append(f"ICMP/ARP discovery unavailable: {exc}")
 
@@ -654,7 +648,7 @@ class IPv4DiscoveryWorker:
                                     attempted=attempted,
                                     warnings=tuple(dict.fromkeys(warnings)),
                                     hostnames=tuple(sorted(hostnames.items())),
-                                    neighbors=probe_summary.neighbors,
+                                    neighbors=arp_neighbors,
                                 ),
                                 None,
                             )
