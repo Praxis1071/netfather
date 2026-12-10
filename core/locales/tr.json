@@ -42,5 +42,12 @@
   "Unknown": "Bilinmiyor",
   "Unknown device": "Bilinmeyen cihaz",
   "Waiting for network data…": "Ağ verisi bekleniyor…",
-  "Waiting for the first kernel network snapshot…": "İlk çekirdek ağ görüntüsü bekleniyor…"
+  "Waiting for the first kernel network snapshot…": "İlk çekirdek ağ görüntüsü bekleniyor…",
+  "Discovery method": "Keşif yöntemi",
+  "ARP scan": "ARP taraması",
+  "ICMP Echo reply": "ICMP Echo yanıtı",
+  "Full screen": "Tam ekran",
+  "Exit full screen": "Tam ekrandan çık",
+  "Show only the live network map": "Yalnızca canlı ağ haritasını göster",
+  "Return to the normal window": "Normal pencereye dön"
 }
