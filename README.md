@@ -1,19 +1,19 @@
 # NetFather
 
-NetFather is a read-only Linux desktop app for live monitoring of devices visible on the local network. It uses GTK4, Libadwaita and Linux rtnetlink.
+NetFather, yerel ağda görülebilen cihazları canlı olarak izlemek için geliştirilmiş, salt okunur bir Linux masaüstü uygulamasıdır. GTK4, Libadwaita ve Linux rtnetlink kullanır.
 
-The gateway is shown at the center of a simple, animated network map, with observed devices around it. NetFather does not scan ports, capture traffic, block devices or change network settings.
+Ağ geçidi, basit ve animasyonlu bir ağ haritasının merkezinde; gözlemlenen cihazlar ise çevresinde gösterilir. NetFather bağlantı noktalarını taramaz, trafiği yakalamaz, cihazları engellemez veya ağ ayarlarını değiştirmez.
 
-> **Discovery note:** Starting Live Monitor combines Linux rtnetlink ARP/NDP neighbor observation with bounded IPv4 ICMP probing, link-local IPv6 ICMPv6 multicast, mDNS/DNS-SD over IPv4 and IPv6, plus SSDP/UPnP and WS-Discovery over both IPv4 and IPv6. It does not use raw sockets, require root, or scan ports. mDNS A/AAAA records can also provide a local hostname for a uniquely matched device. Devices that suppress ICMP/multicast or do not advertise services can still remain undiscovered; a timeout alone never means a device is offline.
+> **Cihaz keşfi notu:** Canlı İzleme başlatıldığında Linux rtnetlink ARP/NDP komşu gözlemi; sınırlandırılmış IPv4 ICMP yoklaması; bağlantı-yerel IPv6 ICMPv6 çok noktaya yayın; IPv4 ve IPv6 üzerinden mDNS/DNS-SD; ayrıca her iki IP sürümü üzerinden SSDP/UPnP ve WS-Discovery birlikte kullanılır. Ham soket kullanmaz, root yetkisi gerektirmez ve bağlantı noktası taraması yapmaz. mDNS A/AAAA kayıtları, benzersiz biçimde eşleştirilen bir cihaz için yerel ana bilgisayar adı da sağlayabilir. ICMP/çok noktaya yayını engelleyen veya hizmet duyurusu yapmayan cihazlar keşfedilemeyebilir; yalnızca zaman aşımı yaşanması bir cihazın çevrimdışı olduğu anlamına gelmez.
 
-## Requirements
+## Gereksinimler
 
 - Linux
-- Python 3.12 or newer
-- GTK4 and Libadwaita
+- Python 3.12 veya üzeri
+- GTK4 ve Libadwaita
 - PyGObject
 
-Install the system dependencies:
+Sistem bağımlılıklarını yükleyin:
 
 **Arch Linux / CachyOS**
 ```bash
@@ -25,30 +25,30 @@ sudo pacman -S --needed python gtk4 libadwaita python-gobject
 sudo apt install python3 python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
 ```
 
-## Run
+## Çalıştırma
 
-Clone the repository, enter its directory, then run:
+Depoyu klonlayın, dizinine girin ve ardından çalıştırın:
 
 ```bash
 python3 netfather.py
 ```
 
-No virtual environment or package installation is required. Python, GTK4, Libadwaita and PyGObject are provided by the system.
+Sanal ortam veya ayrıca paket kurulumu gerekmez. Python, GTK4, Libadwaita ve PyGObject sistem tarafından sağlanır.
 
-## Tests
+## Testler
 
-Install pytest using your distribution's package manager, then run:
+Dağıtımınızın paket yöneticisini kullanarak pytest'i yükleyin ve ardından çalıştırın:
 
 ```bash
 python3 -m pytest -q
 ```
 
-## Project status
+## Proje durumu
 
-NetFather is under active development. A GNOME 51 Flatpak manifest and CI build/install/sandbox smoke test are in place, but no release package is published yet. Real CachyOS/Arch LAN validation, including Ethernet/Wi-Fi, DHCP changes, sleeping devices and dual-stack behavior, remains open.
+NetFather aktif geliştirme aşamasındadır. GNOME 51 Flatpak manifesti ile CI derleme/kurulum/korumalı alan duman testi hazırdır; ancak henüz bir sürüm paketi yayımlanmamıştır. Ethernet/Wi-Fi, DHCP değişiklikleri, uykuya geçen cihazlar ve çift yığın davranışı dâhil gerçek CachyOS/Arch yerel ağ doğrulaması henüz tamamlanmamıştır.
 
-See [ROADMAP.md](ROADMAP.md) for development progress and [the real-network validation guide](docs/REAL-NETWORK-VALIDATION.md) for CachyOS/Arch LAN testing.
+Geliştirme ilerlemesi için [ROADMAP.md](ROADMAP.md) dosyasına, CachyOS/Arch yerel ağ testleri için [gerçek ağ doğrulama kılavuzuna](docs/REAL-NETWORK-VALIDATION.md) bakın.
 
-## License
+## Lisans
 
-[GNU General Public License v3 or later](LICENSE).
+[GNU Genel Kamu Lisansı sürüm 3 veya sonrası](LICENSE).
