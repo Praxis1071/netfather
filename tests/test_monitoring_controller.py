@@ -133,6 +133,7 @@ def test_controller_preserves_presence_across_dhcp_change_in_same_subnet():
             return next(snapshots)
 
     controller = MonitoringController(client_factory=FakeClient)
+    controller._apply_neighbor(_neighbor("192.168.1.20", NUD_REACHABLE), now=10.0, from_scan=True)
     controller._reconcile()
     previous_record = next(iter(controller._records.values()))
 
@@ -262,7 +263,7 @@ def test_failed_neighbor_updates_existing_state_without_resetting_grace():
     assert record.last_seen_monotonic == 10.0
 
 
-def test_reconcile_only_tracks_neighbors_on_selected_default_route_interface():
+def test_reconcile_does_not_show_cached_neighbors_before_active_discovery():
     snapshot = NetlinkSnapshot(
         links=(
             LinkInfo(2, "wlan0", 1, 1, True),
@@ -292,8 +293,8 @@ def test_reconcile_only_tracks_neighbors_on_selected_default_route_interface():
     controller._reconcile()
 
     assert controller.snapshot.network.interface == "wlan0"
-    assert len(controller.snapshot.devices) == 1
-    assert controller.snapshot.devices[0].ip == "192.168.1.20"
+    assert controller.snapshot.devices == ()
+    assert controller._records == {}
 
 
 def test_event_stream_failure_falls_back_and_reconciles_immediately():
@@ -332,7 +333,7 @@ def test_event_stream_failure_falls_back_and_reconciles_immediately():
         controller.stop()
 
 
-def test_reconciliation_includes_only_the_selected_local_interface():
+def test_reconciliation_does_not_import_cached_devices_from_any_interface():
     from network.rtnetlink import AddressInfo, LinkInfo, RouteInfo
 
     snapshot = NetlinkSnapshot(
@@ -363,8 +364,8 @@ def test_reconciliation_includes_only_the_selected_local_interface():
     controller._reconcile()
 
     assert controller.snapshot.network.interface == "wlan0"
-    assert len(controller.snapshot.devices) == 1
-    assert controller.snapshot.devices[0].ip == "192.168.1.20"
+    assert controller.snapshot.devices == ()
+    assert controller._records == {}
 
 
 def test_neighbor_event_resolves_interface_name_before_filtering():
@@ -383,13 +384,11 @@ def test_neighbor_event_resolves_interface_name_before_filtering():
     message = NetlinkMessage(16 + len(payload), RTM_NEWNEIGH, 0, 0, 0, payload)
 
     controller._handle_event(message)
-
-    assert len(controller._records) == 1
-    assert next(iter(controller._records.values())).interface == "wlan0"
+    assert controller._records == {}
 
     controller._active_interface_index = 4
     controller._handle_event(message)
-    assert len(controller._records) == 1
+    assert controller._records == {}
 
 
 def test_deleted_neighbor_becomes_unknown_not_offline_after_grace():
@@ -1048,3 +1047,18 @@ def test_controller_adds_arp_discovered_host_even_without_icmp_echo_reply():
     assert device.ip == "192.168.1.40"
     assert device.mac == "aa:bb:cc:dd:ee:40"
     assert device.status == "online"
+    assert device.discovery_method == "ARP"
+
+
+def test_cached_neighbor_is_not_added_until_active_scan_confirms_it():
+    controller = MonitoringController()
+    controller._active_interface = "wlan0"
+    controller._active_interface_index = 3
+    cached = _neighbor("192.168.1.77", NUD_REACHABLE)
+    controller._apply_neighbor(cached, now=10.0, from_scan=False)
+    assert controller._make_snapshot(NetworkStatus(interface="wlan0")).devices == ()
+    assert controller._records == {}
+    controller._apply_neighbor(cached, now=11.0, from_scan=True)
+    snapshot = controller._make_snapshot(NetworkStatus(interface="wlan0"))
+    assert len(snapshot.devices) == 1
+    assert snapshot.devices[0].discovery_method == "ARP"
