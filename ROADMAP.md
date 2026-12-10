@@ -572,3 +572,5 @@ Bu kayıt yalnızca kapsam ve mimari kararını belgeler; henüz aktif probe run
 - Canlı haritaya pencere tam ekranı, üst uygulama çubuğunu ve ikincil alanları gizleyen harita-odaklı düzen, tam ekrandan çıkış ve Escape desteği eklendi.
 - Bağlantılar üzerinde hareket eden paket noktaları ve çevrimiçi cihaz pulse animasyonları eklendi; sistem animasyon tercihi korunur.
 - CI gerçek LAN doğrulamasının yerine geçmez; CachyOS/Arch ve Flatpak host testleri hâlâ gereklidir.
+
+- ARP keşfinde aktif sweep öncesi ve sonrası reachable neighbor kümesi karşılaştırılır. Önceden kernel cache'inde reachable olan cihazlar, bu tarama tarafından yeni doğrulanmış gibi gösterilmez; sweep sırasında yeni reachable hale gelen hedefler ARP keşfi olarak eklenir.
