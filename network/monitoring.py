@@ -50,6 +50,7 @@ class MonitoredDevice:
     state: str
     status: str
     last_seen: datetime | None
+    discovery_method: str | None = None
 
     @property
     def ip(self) -> str | None:
@@ -101,6 +102,7 @@ class _DeviceRecord:
     status: str = "unknown"
     last_seen_monotonic: float | None = None
     last_seen: datetime | None = None
+    discovery_method: str | None = None
 
 
 _NETWORK_CHANGE_TYPES = {
@@ -343,7 +345,7 @@ class MonitoringController:
         identity = neighbor.mac or neighbor.address
         return f"{neighbor.interface_index}:{identity.lower()}"
 
-    def _apply_neighbor(self, neighbor: NeighborInfo, now: float) -> None:
+    def _apply_neighbor(self, neighbor: NeighborInfo, now: float, *, from_scan: bool = False) -> None:
         # Proxy ARP/NDP entries represent addresses answered on behalf of
         # another host, not a device observed on this local network.
         if neighbor.flags & NTF_PROXY:
@@ -435,7 +437,7 @@ class MonitoringController:
         if record is None:
             # A deletion or failed/incomplete cache entry is not evidence that
             # an otherwise unknown device should be added to the live map.
-            if neighbor.deleted or neighbor.state & (NUD_FAILED | NUD_INCOMPLETE):
+            if not from_scan or neighbor.deleted or neighbor.state & (NUD_FAILED | NUD_INCOMPLETE):
                 return
             record = _DeviceRecord(
                 key=key,
@@ -446,6 +448,8 @@ class MonitoringController:
             self._records[key] = record
         record.interface = neighbor.interface or record.interface
         record.mac = neighbor.mac or record.mac
+        if from_scan:
+            record.discovery_method = "ARP"
         if not neighbor.state & (NUD_FAILED | NUD_INCOMPLETE):
             record.addresses.add(neighbor.address)
         record.state = neighbor.state_name
@@ -557,7 +561,7 @@ class MonitoringController:
                 and self._active_interface_index is not None
                 and neighbor.interface_index == self._active_interface_index
             ):
-                self._apply_neighbor(neighbor, now)
+                self._apply_neighbor(neighbor, now, from_scan=False)
         self._age_records(now)
         self._publish(self._make_snapshot(network))
 
@@ -589,6 +593,7 @@ class MonitoringController:
                     mac=None,
                 )
                 self._records[key] = record
+        record.discovery_method = "ICMP"
         record.addresses.add(address)
         if record.state in {"UNKNOWN", "FAILED"}:
             record.state = "ICMP_ECHO_REPLY"
@@ -616,7 +621,7 @@ class MonitoringController:
                 now = time.monotonic()
                 for neighbor in summary.neighbors:
                     if neighbor.interface_index == self._active_interface_index:
-                        self._apply_neighbor(neighbor, now)
+                        self._apply_neighbor(neighbor, now, from_scan=True)
                 for address in summary.responsive:
                     self._apply_probe_result(address, now)
                 self._age_records(now)
@@ -642,6 +647,7 @@ class MonitoringController:
                     state=record.state,
                     status=record.status,
                     last_seen=record.last_seen,
+                    discovery_method=record.discovery_method,
                 )
                 for record in self._records.values()
             ),
@@ -667,7 +673,7 @@ class MonitoringController:
                     or neighbor.interface_index != self._active_interface_index
                 ):
                     return
-                self._apply_neighbor(neighbor, time.monotonic())
+                self._apply_neighbor(neighbor, time.monotonic(), from_scan=False)
                 previous = self.snapshot
                 network = previous.network if previous else NetworkStatus()
                 self._age_records(time.monotonic())
