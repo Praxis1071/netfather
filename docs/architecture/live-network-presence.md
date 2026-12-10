@@ -8,7 +8,7 @@ NetFather combines an in-process Linux rtnetlink monitor with a bounded active l
 - A second NETLINK_ROUTE socket subscribes to link, address, route and neighbor notifications.
 - Periodic snapshots reconcile missed multicast events and recover after event queue overrun.
 - The IPv4 worker actively sends ICMP datagrams to the directly connected subnet. The kernel resolves each Ethernet neighbor through ARP; NetFather reads matching NUD_REACHABLE entries from rtnetlink.
-- Only matching results collected as part of an active discovery sweep, or verified ICMP Echo replies, create visible devices. Later rtnetlink events only update devices already confirmed by a scan.
+- Only matching results newly appearing as NUD_REACHABLE between the pre-sweep and post-sweep neighbor snapshots, or verified ICMP Echo replies, create visible devices. Pre-existing reachable cache entries are excluded. Later rtnetlink events only update devices already confirmed by a scan.
 - This discovers devices that ignore ICMP Echo but answer ARP. It does not open AF_PACKET, require CAP_NET_RAW/root, scan ports, or modify neighbor tables.
 - IPv6 uses only link-local all-nodes multicast and NDP observations; no IPv6 prefix enumeration is attempted.
 
