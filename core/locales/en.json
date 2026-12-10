@@ -42,5 +42,12 @@
   "Unknown": "Unknown",
   "Unknown device": "Unknown device",
   "Waiting for network data…": "Waiting for network data…",
-  "Waiting for the first kernel network snapshot…": "Waiting for the first kernel network snapshot…"
+  "Waiting for the first kernel network snapshot…": "Waiting for the first kernel network snapshot…",
+  "Discovery method": "Discovery method",
+  "ARP scan": "ARP scan",
+  "ICMP Echo reply": "ICMP Echo reply",
+  "Full screen": "Full screen",
+  "Exit full screen": "Exit full screen",
+  "Show only the live network map": "Show only the live network map",
+  "Return to the normal window": "Return to the normal window"
 }
