@@ -401,11 +401,12 @@ def test_discovery_worker_publishes_arp_neighbors_after_active_ipv4_sweep():
         NUD_REACHABLE, "REACHABLE", False,
     )
 
+    neighbor_reads = iter(((), (neighbor,)))
     worker = IPv4DiscoveryWorker(
         lambda token, summary, error: (delivered.append((token, summary, error)), finished.set()),
         interval_seconds=60,
         probe_runner=lambda *_args, **_kwargs: ProbeSummary((), attempted=1),
-        neighbor_runner=lambda index, targets: (neighbor,),
+        neighbor_runner=lambda index, targets: next(neighbor_reads),
     )
     worker.set_context(
         "192.168.1.10", 24, "192.168.1.1", "arp-test",
@@ -418,3 +419,27 @@ def test_discovery_worker_publishes_arp_neighbors_after_active_ipv4_sweep():
     final_summary = delivered[-1][1]
     assert final_summary.neighbors == (neighbor,)
     assert final_summary.attempted == 1
+
+
+def test_discovery_worker_ignores_reachable_neighbor_already_in_kernel_cache():
+    import threading
+    from network.rtnetlink import AF_INET, NUD_REACHABLE, NeighborInfo
+
+    finished = threading.Event()
+    delivered = []
+    neighbor = NeighborInfo(
+        AF_INET, 7, "wlan0", "192.168.1.41", "aa:bb:cc:dd:ee:41",
+        NUD_REACHABLE, "REACHABLE", False,
+    )
+    worker = IPv4DiscoveryWorker(
+        lambda token, summary, error: (delivered.append((token, summary, error)), finished.set()),
+        interval_seconds=60,
+        probe_runner=lambda *_args, **_kwargs: ProbeSummary((), attempted=1),
+        neighbor_runner=lambda *_args: (neighbor,),
+    )
+    worker.set_context("192.168.1.10", 24, "192.168.1.1", "cached-neighbor", interface_index=7)
+    worker.start()
+    assert finished.wait(2)
+    worker.stop()
+
+    assert delivered[-1][1].neighbors == ()
