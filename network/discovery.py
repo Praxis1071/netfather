@@ -45,7 +45,6 @@ class ProbeSummary:
     attempted: int
     cancelled: bool = False
     warnings: tuple[str, ...] = ()
-    hostnames: tuple[tuple[str, str], ...] = ()
     neighbors: tuple[NeighborInfo, ...] = ()
 
 
@@ -574,7 +573,6 @@ class IPv4DiscoveryWorker:
                                 )),
                                 attempted=0,
                                 warnings=tuple(dict.fromkeys(warnings)),
-                                hostnames=tuple(sorted(hostnames.items())),
                             ),
                             None,
                         )
