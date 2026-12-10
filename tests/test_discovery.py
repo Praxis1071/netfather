@@ -366,7 +366,7 @@ def test_ipv6_only_discovery_worker_publishes_multicast_results():
         ("ipv6-only", ProbeSummary(("fe80::20",), attempted=0), None)
     ]
 
- 
+
 def test_arp_neighbor_collection_uses_only_reachable_targets_on_selected_interface():
     from network.discovery import collect_ipv4_neighbors
     from network.rtnetlink import AF_INET, NUD_REACHABLE, NUD_STALE, NeighborInfo

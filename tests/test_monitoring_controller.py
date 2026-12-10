@@ -1047,7 +1047,7 @@ def test_discovery_address_selection_prefers_usable_link_local_ipv6():
         "192.168.1.10", 24, None, "fe80::10"
     )
 
- 
+
 def test_controller_adds_arp_discovered_host_even_without_icmp_echo_reply():
     controller = MonitoringController()
     controller._active_interface = "wlan0"
