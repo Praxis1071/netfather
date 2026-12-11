@@ -1,0 +1,67 @@
+name: NetFather Flatpak Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: netfather-flatpak-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and publish Flatpak bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout tested source
+        uses: actions/checkout@v7
+
+      - name: Read and validate release version
+        id: version
+        shell: bash
+        run: |
+          VERSION="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          test -n "$VERSION"
+          grep -Fq "version=\"$VERSION\"" packaging/flatpak/org.praxis1071.NetFather.metainfo.xml
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Install Flatpak build tools
+        run: sudo apt-get update && sudo apt-get install -y flatpak flatpak-builder
+
+      - name: Install GNOME runtime and SDK
+        run: |
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user --noninteractive -y flathub org.gnome.Platform//51 org.gnome.Sdk//51
+
+      - name: Build Flatpak repository
+        run: |
+          flatpak-builder --user --force-clean --repo=flatpak-repo build-dir packaging/flatpak/org.praxis1071.NetFather.yml
+
+      - name: Export installable Flatpak bundle
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          flatpak build-bundle flatpak-repo "NetFather-$VERSION-x86_64.flatpak" org.praxis1071.NetFather master
+          test -s "NetFather-$VERSION-x86_64.flatpak"
+          sha256sum "NetFather-$VERSION-x86_64.flatpak" | tee SHA256SUMS
+
+      - name: Publish GitHub release with gh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          BUNDLE="NetFather-$VERSION-x86_64.flatpak"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$BUNDLE" SHA256SUMS --clobber
+          else
+            gh release create "$TAG" "$BUNDLE" SHA256SUMS \
+              --target "$GITHUB_SHA" \
+              --title "NetFather $TAG" \
+              --generate-notes
+          fi
+          gh release view "$TAG"
